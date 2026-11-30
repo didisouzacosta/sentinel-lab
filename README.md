@@ -182,7 +182,7 @@ The supervisor (in `_devenv/cloudflare/`) is loopback-only, persists Durable Obj
    (without `SETUP_TOKEN`, a custom domain or local install keeps the open first-user bootstrap; `*.workers.dev` refuses it)
 3. **Sign in, add a passkey** (Settings) and sign in again with it to unlock Administration
 4. **Create your first project** - you'll receive a DSN
-5. **Configure your Sentry SDK** with the DSN
+5. **Configure an SDK** with the DSN: Sentinel's own for iOS ([SentinelKit](https://github.com/didisouzacosta/sentinel-ios)) and for Node, Deno and Cloudflare Workers ([Sentinel JS](https://github.com/didisouzacosta/sentinel-js)), or any Sentry SDK
 
 ## SDK Configuration
 
@@ -195,11 +195,11 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 | Platform | Project `platform` | SDK | Status |
 |---|---|---|---|
 | Browser | `javascript` | `@sentry/browser` | ✅ tested (`lab/web`, official build) |
-| Node.js | `node` | `@sentry/node` | ✅ tested (`lab/node-test.mjs`) |
-| Cloudflare Workers (incl. Hono) | `cloudflare-workers` | `@sentry/cloudflare` | Sentry protocol, not run here yet |
+| Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+); `@sentry/node` also works | ✅ tested (Sentinel JS contract envelope accepted by the worker and its Node suite; `@sentry/node` in `lab/node-test.mjs`) |
+| Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono`; `@sentry/cloudflare` also works | ✅ tested (Sentinel JS workerd suite; the Tem Horário API in production) |
 | Astro | `javascript-astro` | `@sentry/browser` (+ the Workers guide for server routes) | Sentry protocol, not run here yet |
-| Deno | `deno` | `npm:@sentry/deno` | Sentry protocol, not run here yet |
-| Bun | `bun` | `@sentry/bun` | Sentry protocol, not run here yet |
+| Deno | `deno` | Sentinel JS `jsr:@didisouzacosta/sentinel/deno` (Deno 2+, `--allow-net` only); `npm:@sentry/deno` also works | ✅ tested (Sentinel JS Deno suite) |
+| Bun | `bun` | Sentinel JS `/node`; `@sentry/bun` also works | Not tested on Bun yet |
 | Python | `python` | `sentry-sdk` | Sentry protocol, not run here yet |
 | PHP | `php` | `sentry/sentry` | ✅ tested (`lab/php`, `^4`) |
 | iOS | `cocoa` | [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) (SPM, iOS 15+, Swift 6+) | ✅ tested (SentinelKit contract envelope accepted by the worker) — consent required by default; dSYM upload and symbolication ✅ (captured errors, verified on a real event) |
@@ -209,8 +209,9 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 
 Notes that trip people up:
 
-- **Hono on Workers** handles errors in `app.onError`, so `withSentry` never sees them — call `Sentry.captureException(err)` there.
-- **A Deno codebase deployed to Cloudflare** runs on Workers, not Deno: use the Workers or No SDK guide.
+- **Hono on Workers** handles errors in `app.onError`, so a Worker wrapper never sees them: add Sentinel JS's `sentinel()` middleware (or call `Sentry.captureException(err)` there with the Sentry SDK).
+- **A Deno codebase deployed to Cloudflare** runs on Workers, not Deno: use the Workers guide.
+- **The "No SDK" envelope** sends `timestamp` as an ISO string: Sentinel replaces a numeric (epoch) timestamp with the time it received the event.
 - **Browser and Astro** need the Sentinel origin in the page's CSP `connect-src`.
 - **The DSN is public by design**: it can only send events, so it may ship in browser bundles. API tokens (`wst_…`) are the secrets.
 
@@ -231,7 +232,7 @@ For Cloudflare Workers, you can use [service bindings](https://developers.cloudf
 }
 ```
 
-**Step 2:** Initialize Sentry with the RPC transport:
+**Step 2:** Initialize Sentry with the RPC transport (shown with `@sentry/cloudflare`):
 
 ```typescript
 import * as Sentry from '@sentry/cloudflare';
@@ -273,7 +274,29 @@ Sentry.init({
 });
 ```
 
-### Node.js
+### Node.js, Deno and Cloudflare Workers (Sentinel JS)
+
+[Sentinel JS](https://github.com/didisouzacosta/sentinel-js) (`@didisouzacosta/sentinel`, on npm and JSR) is Sentinel's own JavaScript SDK: no dependencies, private by default (no request body or IP, allowlisted headers, the user only by id), with entries for each runtime.
+
+```typescript
+// Node 22+ (npm install @didisouzacosta/sentinel)
+import { Sentinel } from '@didisouzacosta/sentinel/node';
+Sentinel.start({ dsn: 'https://<public_key>@<your-worker>.workers.dev/<project_id>' });
+
+// Deno 2+ (deno add jsr:@didisouzacosta/sentinel; run with --allow-net=<your host>)
+import { Sentinel } from '@didisouzacosta/sentinel/deno';
+
+// Cloudflare Workers + Hono (no nodejs_compat)
+import { withSentinel } from '@didisouzacosta/sentinel/cloudflare';
+import { sentinel } from '@didisouzacosta/sentinel/hono';
+app.use('*', sentinel());
+export default withSentinel((env: Env) => ({ dsn: env.SENTINEL_DSN }), app);
+
+// In your catch blocks, on any runtime:
+Sentinel.capture(error, { tags: { route: '/orders' } });
+```
+
+The Sentry SDKs work too, with the same DSN:
 
 ```javascript
 const Sentry = require('@sentry/node');

@@ -28,6 +28,34 @@ describe('platform catalog', () => {
 		expect(code).toContain('<your DSN>');
 	});
 
+	it("recommends Sentinel's own JavaScript SDK on Node, Workers, Deno and Bun, with the Sentry SDK as the alternative", () => {
+		for (const id of ['node', 'cloudflare-workers', 'deno', 'bun'] as const) {
+			const guide = getPlatform(id);
+			const code = guide
+				.steps({ dsn: DSN })
+				.map((s) => s.code)
+				.join('\n');
+			expect(code, id).toContain('@didisouzacosta/sentinel');
+			expect(code, id).not.toContain('@sentry/');
+			expect(guide.notes.join(' '), id).toMatch(/@sentry\//);
+		}
+		// Bun is not tested (D15); the three others are.
+		expect(getPlatform('bun').support).toBe('protocol');
+		expect(getPlatform('bun').summary).toMatch(/not tested/i);
+		for (const id of ['node', 'cloudflare-workers', 'deno'] as const) {
+			expect(getPlatform(id).support, id).toBe('verified');
+		}
+	});
+
+	it('the No SDK reporter sends an ISO timestamp, which Sentinel keeps (D24)', () => {
+		const code = getPlatform('envelope')
+			.steps({ dsn: DSN })
+			.map((s) => s.code)
+			.join('\n');
+		expect(code).toContain('timestamp: new Date().toISOString()');
+		expect(code).not.toContain('Date.now() / 1000');
+	});
+
 	it('marks verified entries with where they were verified', () => {
 		for (const guide of PLATFORMS) {
 			if (guide.support === 'verified') expect(guide.verifiedBy, guide.id).toBeTruthy();
