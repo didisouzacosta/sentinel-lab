@@ -202,8 +202,8 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 | Bun | `bun` | `@sentry/bun` | Sentry protocol, not run here yet |
 | Python | `python` | `sentry-sdk` | Sentry protocol, not run here yet |
 | PHP | `php` | `sentry/sentry` | ✅ tested (`lab/php`, `^4`) |
-| iOS | `cocoa` | [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) (SPM, iOS 15+, Swift 6+) | ✅ tested (SentinelKit contract envelope accepted by the worker) — consent required by default; dSYM upload ✅, symbolication next |
-| Android | `android` | `io.sentry:sentry-android` | ✅ tested (`lab/native-test.mjs`) — mapping upload ✅, deobfuscation next |
+| iOS | `cocoa` | [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) (SPM, iOS 15+, Swift 6+) | ✅ tested (SentinelKit contract envelope accepted by the worker) — consent required by default; dSYM upload and symbolication ✅ (captured errors, verified on a real event) |
+| Android | `android` | `io.sentry:sentry-android` | ✅ tested (`lab/native-test.mjs`) — mapping upload and deobfuscation ✅ |
 | No SDK (envelope) | `envelope` | — (one `fetch`) | ✅ tested (`test/ingestion-envelope-dsn.test.ts`) |
 | Other (Go, Ruby, .NET, Rust…) | `other` | that language's Sentry SDK | Sentry protocol, not run here yet |
 
@@ -322,7 +322,13 @@ The agent acts **as the token's owner**: with their role in each project (owner,
 
 Release builds of native apps report crashes as addresses (iOS) or obfuscated names (Android). The files that turn them back into code — **dSYMs** and **R8/ProGuard `mapping.txt`** — can be sent to Sentinel from the command line, CI, Xcode or an agent. Each crash's `debug_meta` names the files it needs; Sentinel tells you which are stored and which are missing.
 
-> **Status:** upload, storage, the missing-file check and symbolication are live: crashes whose files are stored arrive with function names, files and lines (iOS) and with the real class, method and exception names (Android). The dashboard still shows frames the way it did; native frame details and reprocessing are the next steps ([plan](docs/plano-debug-files.md)).
+> **Status:** all of it is live (plan: [docs/plano-debug-files.md](docs/plano-debug-files.md)).
+> - **Upload and storage:** dashboard, API, sentry-cli and MCP.
+> - **Symbolication:** crashes whose files are stored show function names, files and lines (iOS) and the real class, method and exception names (Android).
+> - **Missing files:** they are flagged on the issue and in the issue list, and uploading one reprocesses the crashes that were waiting for it.
+> - **SentinelKit:** besides MetricKit crashes, captured errors and `NSException` crashes carry `debug_meta` since [sentinel-ios#1](https://github.com/didisouzacosta/sentinel-ios/pull/1). That change is not in a tagged release yet.
+>
+> **Not tested:** the Sentry Android Gradle plugin, the Xcode Cloud hook and the Xcode archive post-action have not run against Sentinel.
 
 ### Server setup (once, by the operator)
 
@@ -351,7 +357,7 @@ How events flow:
 
 1. An event whose `debug_meta` names a stored dSYM or mapping is not stored right away: it waits in the queue (`sentinel-lab-process`) and the SDK gets its `200` with the event id at once.
 2. The queue consumer sends its frames to Symbolicator and merges the answer: functions, files and lines for native frames (inlined functions become extra frames); class, method and exception names for Android. The original frames stay in `raw_stacktrace`.
-3. The event is stored with the tag `symbolication` = `done`, `missing` (the files did not match any frame), `failed`, or `skipped` (over the project's symbolication budget, see below).
+3. The event is stored with the tag `symbolication` = `done`, `missing` (a file the crash needs is not stored, or the stored files matched no frame), `failed`, or `skipped` (over the project's symbolication budget, see below).
 
 Things to know:
 
