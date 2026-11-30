@@ -49,9 +49,10 @@ export interface PlatformGuide {
 	/** Value stored on `projects.platform` for new projects. */
 	projectPlatform: string;
 	/**
-	 * `verified` — exercised end to end against Sentinel (lab/ suites or the
-	 * worker's own tests); `protocol` — uses the same Sentry envelope wire
-	 * format, expected to work but not run here yet.
+	 * `verified` — exercised end to end against Sentinel (lab/ suites, the
+	 * worker's own tests, or the SDK's own examples); `protocol` — uses the
+	 * same envelope wire format, expected to work but not tested with
+	 * Sentinel yet.
 	 */
 	support: 'verified' | 'protocol';
 	/** Where the verification lives, for `verified` entries. */
@@ -214,7 +215,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		projectPlatform: 'cloudflare-workers',
 		support: 'verified',
 		verifiedBy:
-			'Sentinel JS examples/worker (workerd, with Hono) against a local Sentinel, and the Tem Horário API (Workers + Hono) reporting to the production Sentinel',
+			"Sentinel JS examples/worker (workerd, with Hono) against a local Sentinel, and the Tem Horário API's real bundle (Workers + Hono, under wrangler dev) reporting to the production Sentinel",
 		browser: false,
 		notes: [
 			'Hono catches handler errors in app.onError, so withSentinel never sees them: the sentinel() middleware captures them, with route, method and request_id tags.',
@@ -278,7 +279,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		id: 'deno',
 		name: 'Deno',
 		summary:
-			'Deno 2+ and Deno Deploy with Sentinel JS, our own SDK: no dependencies, network permission only.',
+			'Deno 2+ with Sentinel JS, our own SDK: no dependencies, network permission only (Deno Deploy should work but is not tested).',
 		projectPlatform: 'deno',
 		support: 'verified',
 		verifiedBy:

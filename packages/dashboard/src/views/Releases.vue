@@ -82,7 +82,7 @@ watch(slug, () => loadReleases());
 			<UiEmptyState
 				:icon="Package"
 				title="No releases yet"
-				description="Releases appear here once you set the release option in your Sentry SDK."
+				description="Releases appear here once you set the release option in your SDK."
 			>
 				<UiButton :to="`/setup?project=${slug}`" size="sm">Open SDK setup</UiButton>
 			</UiEmptyState>

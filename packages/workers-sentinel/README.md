@@ -135,7 +135,7 @@ pnpm deploy
 2. **Visit your worker URL** in a browser
 3. **Register the first user** - this becomes your admin account
 4. **Create your first project** - you'll receive a DSN
-5. **Configure your Sentry SDK** with the DSN
+5. **Configure an SDK** with the DSN: Sentinel's own for iOS ([SentinelKit](https://github.com/didisouzacosta/sentinel-ios)) and for Node, Deno and Cloudflare Workers ([Sentinel JS](https://github.com/didisouzacosta/sentinel-js)), or any Sentry SDK (below)
 
 ## SDK Configuration
 

@@ -196,7 +196,7 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 |---|---|---|---|
 | Browser | `javascript` | `@sentry/browser` | ✅ tested (`lab/web`, official build) |
 | Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+); `@sentry/node` also works | ✅ tested (Sentinel JS contract envelope accepted by the worker; its Node example sent to a local and the production Sentinel; `@sentry/node` in `lab/node-test.mjs`) |
-| Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono`; `@sentry/cloudflare` also works | ✅ tested (Sentinel JS Worker example with Hono against a local Sentinel; the Tem Horário API in production) |
+| Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono`; `@sentry/cloudflare` also works | ✅ tested (Sentinel JS Worker example with Hono against a local Sentinel; the Tem Horário API's real bundle, under `wrangler dev`, reporting to the production Sentinel) |
 | Astro | `javascript-astro` | `@sentry/browser` (+ the Workers guide for server routes) | Sentry protocol, not run here yet |
 | Deno | `deno` | Sentinel JS `jsr:@didisouzacosta/sentinel/deno` (Deno 2+, `--allow-net` only); `npm:@sentry/deno` also works | ✅ tested (Sentinel JS Deno example sent to a local and the production Sentinel) |
 | Bun | `bun` | Sentinel JS `/node`; `@sentry/bun` also works | Not tested on Bun yet |
@@ -278,22 +278,38 @@ Sentry.init({
 
 [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) (`@didisouzacosta/sentinel`, on npm and JSR) is Sentinel's own JavaScript SDK: no dependencies, private by default (no request body or IP, allowlisted headers, the user only by id), with entries for each runtime.
 
+Node 22+ (`npm install @didisouzacosta/sentinel`):
+
 ```typescript
-// Node 22+ (npm install @didisouzacosta/sentinel)
 import { Sentinel } from '@didisouzacosta/sentinel/node';
+
 Sentinel.start({ dsn: 'https://<public_key>@<your-worker>.workers.dev/<project_id>' });
 
-// Deno 2+ (deno add jsr:@didisouzacosta/sentinel; run with --allow-net=<your host>)
+// In your catch blocks:
+Sentinel.capture(error, { tags: { route: '/orders' } });
+```
+
+Deno 2+ (`deno add jsr:@didisouzacosta/sentinel`, run with `--allow-net=<your host>`):
+
+```typescript
 import { Sentinel } from '@didisouzacosta/sentinel/deno';
 
-// Cloudflare Workers + Hono (no nodejs_compat)
-import { withSentinel } from '@didisouzacosta/sentinel/cloudflare';
+Sentinel.start({ dsn: 'https://<public_key>@<your-worker>.workers.dev/<project_id>' });
+```
+
+Cloudflare Workers with Hono (`npm install @didisouzacosta/sentinel`, no `nodejs_compat`):
+
+```typescript
+import { Sentinel, withSentinel } from '@didisouzacosta/sentinel/cloudflare';
 import { sentinel } from '@didisouzacosta/sentinel/hono';
-app.use('*', sentinel());
+import { Hono } from 'hono';
+
+const app = new Hono<{ Bindings: Env }>();
+app.use('*', sentinel()); // captures what Hono's onError sees, with route, method and request_id
+
 export default withSentinel((env: Env) => ({ dsn: env.SENTINEL_DSN }), app);
 
-// In your catch blocks, on any runtime:
-Sentinel.capture(error, { tags: { route: '/orders' } });
+// Elsewhere in the Worker: Sentinel.capture(error, { request });
 ```
 
 The Sentry SDKs work too, with the same DSN:
