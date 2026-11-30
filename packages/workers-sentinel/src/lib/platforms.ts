@@ -337,7 +337,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			'Requires iOS 15+ and Swift 6.0+ (Xcode 16+). The app itself may stay in the Swift 5 language mode.',
 			'Nothing is sent until Sentinel.grantConsent() (GDPR default). Use options.consent = .notRequired if your app relies on another legal basis.',
 			'Native crashes arrive through MetricKit on a later launch, on real devices only.',
-			'Upload your dSYMs (sentry-cli, API or MCP) and crashes that arrive afterwards are symbolicated: function names, files and lines instead of binary and address. Crashes from builds without a stored dSYM keep the addresses.',
+			'Upload your dSYMs (dashboard, sentry-cli, API, MCP or the curl-only script for Xcode Cloud) and crashes are symbolicated: function names, files and lines instead of binary and address. Crashes that arrived before the upload are reprocessed automatically; until then the issue shows a "dSYM missing" tag.',
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
 			{
@@ -370,7 +370,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			{
 				title: 'Upload dSYMs for release builds',
 				description:
-					'With sentry-cli and an API token with the "write" scope. The README ("Debug files") and the MCP tool get_debug_file_upload have an Xcode build phase and a GitHub Actions step.',
+					'With sentry-cli and an API token with the "write" scope. The README ("Debug files") and the MCP tool get_debug_file_upload have Xcode Cloud ci_scripts, an archive post-action, an Xcode build phase and a GitHub Actions step.',
 				language: 'Terminal',
 				code: debugFileCommand(
 					ingestOrigin(dsn),
@@ -389,7 +389,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		verifiedBy: 'lab/native-test.mjs (simulated crashes)',
 		browser: false,
 		notes: [
-			'Upload your R8/ProGuard mappings (Gradle plugin, sentry-cli, API or MCP) and crashes that arrive afterwards are deobfuscated: real class, method and exception names. Builds without a stored mapping keep the obfuscated names.',
+			'Upload your R8/ProGuard mappings (Gradle plugin, dashboard, sentry-cli, API or MCP) and crashes are deobfuscated: real class, method and exception names. Crashes that arrived before the upload are reprocessed automatically; until then the issue shows a "Mapping missing" tag.',
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
 			{
