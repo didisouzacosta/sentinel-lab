@@ -195,10 +195,10 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 | Platform | Project `platform` | SDK | Status |
 |---|---|---|---|
 | Browser | `javascript` | `@sentry/browser` | ✅ tested (`lab/web`, official build) |
-| Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+); `@sentry/node` also works | ✅ tested (Sentinel JS contract envelope accepted by the worker and its Node suite; `@sentry/node` in `lab/node-test.mjs`) |
-| Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono`; `@sentry/cloudflare` also works | ✅ tested (Sentinel JS workerd suite; the Tem Horário API in production) |
+| Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+); `@sentry/node` also works | ✅ tested (Sentinel JS contract envelope accepted by the worker; its Node example sent to a local and the production Sentinel; `@sentry/node` in `lab/node-test.mjs`) |
+| Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono`; `@sentry/cloudflare` also works | ✅ tested (Sentinel JS Worker example with Hono against a local Sentinel; the Tem Horário API in production) |
 | Astro | `javascript-astro` | `@sentry/browser` (+ the Workers guide for server routes) | Sentry protocol, not run here yet |
-| Deno | `deno` | Sentinel JS `jsr:@didisouzacosta/sentinel/deno` (Deno 2+, `--allow-net` only); `npm:@sentry/deno` also works | ✅ tested (Sentinel JS Deno suite) |
+| Deno | `deno` | Sentinel JS `jsr:@didisouzacosta/sentinel/deno` (Deno 2+, `--allow-net` only); `npm:@sentry/deno` also works | ✅ tested (Sentinel JS Deno example sent to a local and the production Sentinel) |
 | Bun | `bun` | Sentinel JS `/node`; `@sentry/bun` also works | Not tested on Bun yet |
 | Python | `python` | `sentry-sdk` | Sentry protocol, not run here yet |
 | PHP | `php` | `sentry/sentry` | ✅ tested (`lab/php`, `^4`) |

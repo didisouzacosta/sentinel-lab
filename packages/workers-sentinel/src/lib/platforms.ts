@@ -179,9 +179,10 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		projectPlatform: 'node',
 		support: 'verified',
 		verifiedBy:
-			'Sentinel JS contract envelope (test/fixtures/sentinel-js-handled-error.envelope) accepted by the worker, and its Node suite against Sentinel; @sentry/node in lab/node-test.mjs',
+			'Sentinel JS contract envelope (test/fixtures/sentinel-js-handled-error.envelope) accepted by the worker, and its examples/node sent to a local and the production Sentinel; @sentry/node in lab/node-test.mjs',
 		browser: false,
 		notes: [
+			'ESM only: import it (CommonJS on Node 22.12+ can also require() it).',
 			'Uncaught exceptions and unhandled rejections are captured; the process still exits as Node does, after up to 2 s spent sending. beforeExit and SIGTERM send what is waiting.',
 			SENTINEL_JS_PRIVACY,
 			`Prefer the Sentry SDK? @sentry/node also works: npm install @sentry/node, then Sentry.init({ dsn }). Docs: ${SENTINEL_JS_URL}`,
@@ -213,7 +214,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		projectPlatform: 'cloudflare-workers',
 		support: 'verified',
 		verifiedBy:
-			'Sentinel JS workerd suite against Sentinel, and the Tem Horário API (Workers + Hono) in production',
+			'Sentinel JS examples/worker (workerd, with Hono) against a local Sentinel, and the Tem Horário API (Workers + Hono) reporting to the production Sentinel',
 		browser: false,
 		notes: [
 			'Hono catches handler errors in app.onError, so withSentinel never sees them: the sentinel() middleware captures them, with route, method and request_id tags.',
@@ -280,7 +281,8 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			'Deno 2+ and Deno Deploy with Sentinel JS, our own SDK: no dependencies, network permission only.',
 		projectPlatform: 'deno',
 		support: 'verified',
-		verifiedBy: 'Sentinel JS Deno suite (child processes with --allow-net only) against Sentinel',
+		verifiedBy:
+			'Sentinel JS examples/deno (--allow-net only) sent to a local and the production Sentinel',
 		browser: false,
 		notes: [
 			'A Deno project deployed to Cloudflare Workers runs on Workers, not Deno: use that guide.',
