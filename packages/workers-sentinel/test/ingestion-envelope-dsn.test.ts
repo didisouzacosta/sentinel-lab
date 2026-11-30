@@ -92,6 +92,33 @@ describe('Ingestion: DSN from the envelope header', () => {
 		expect(data.event.event_id).toBe(eventId);
 	}
 
+	it('keeps the time of the "No SDK" guide\'s envelope (ISO timestamp, D24)', async () => {
+		// Same shape as envelopeReporter in src/lib/platforms.ts: DSN in the header, ISO timestamp.
+		const eventId = newId();
+		const sentAt = new Date(Date.now() - 10 * 60_000).toISOString();
+		const event = {
+			event_id: eventId,
+			timestamp: sentAt,
+			platform: 'javascript',
+			level: 'error',
+			environment: 'production',
+			exception: { values: [{ type: 'Error', value: 'no-sdk guide probe' }] },
+		};
+		const body = [
+			JSON.stringify({ event_id: eventId, dsn: dsnOf(project), sent_at: new Date().toISOString() }),
+			JSON.stringify({ type: 'event' }),
+			JSON.stringify(event),
+		].join('\n');
+		const response = await post(project.id, body);
+		expect(response.status).toBe(200);
+		const stored = await authFetch(
+			token,
+			`http://localhost/api/projects/${project.slug}/events/${eventId}`,
+		);
+		const data = (await stored.json()) as { event: { timestamp: string } };
+		expect(new Date(data.event.timestamp).toISOString()).toBe(sentAt);
+	});
+
 	it('ingests the Workers API envelope with no other credential', async () => {
 		const eventId = newId();
 		const response = await post(project.id, apiEnvelope(dsnOf(project), eventId));

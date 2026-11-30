@@ -246,7 +246,7 @@ function renderGuide(
 		`DSN: ${dsn}`,
 		'(The DSN is public by design: it can only send events. Never put an API token in an app.)',
 		'',
-		`Support: ${guide.support === 'verified' ? `tested with Sentinel (${guide.verifiedBy})` : 'Sentry protocol — expected to work, not run against Sentinel yet'}`,
+		`Support: ${guide.support === 'verified' ? `tested with Sentinel (${guide.verifiedBy})` : 'not tested with Sentinel yet — same wire format, expected to work'}`,
 		'',
 		'## Steps',
 	];
@@ -799,7 +799,7 @@ export const TOOLS: Tool[] = [
 			const eventId = crypto.randomUUID().replace(/-/g, '');
 			const event = {
 				event_id: eventId,
-				timestamp: Date.now() / 1000,
+				timestamp: new Date().toISOString(),
 				platform: 'other',
 				level: 'info',
 				logger: 'sentinel.mcp',

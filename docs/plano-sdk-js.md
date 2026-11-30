@@ -13,7 +13,8 @@ O plano completo, com decisões, requisitos, critérios de aceite e fases, fica 
 
 - **Fase 1:** teste de contrato `test/sentinel-js-contract.test.ts`, com uma cópia byte a byte da fixture gerada pelo SDK, no mesmo modelo de `test/sentinelkit-contract.test.ts`.
 - **Fase 4:** os guias de Node, Deno, Bun e Cloudflare Workers (`lib/platforms.ts`, README e MCP) passam a recomendar o SDK depois de verificado em produção. O SDK do Sentry fica como alternativa.
-- **Fase 4:** o guia "No SDK" passa a enviar `timestamp` como string ISO. Hoje o valor numérico é trocado pela hora de recebimento.
+- **Fase 4:** o guia "No SDK" passa a enviar `timestamp` como string ISO. O valor numérico é trocado pela hora de recebimento.
+- **Feito em 30/11/2026 (fases 1–4):** o contrato do SDK está aceito pelo servidor. Os guias de Node, Workers (com Hono) e Deno recomendam o SDK como testado, e o de Bun como "não testado"; o SDK do Sentry fica como alternativa nas notas. O guia "No SDK" manda `timestamp` em ISO, coberto por `test/ingestion-envelope-dsn.test.ts`. O SDK é publicado no npm e no JSR pelo dono.
 - **Depois do piloto:** se as stacks do Workers vierem só como `index.js:linha`, o próximo trabalho é a resolução de source maps no servidor. É o mesmo trabalho de que o Expo precisa (roadmap do lab, item 1).
 
 ## Piloto e adoção

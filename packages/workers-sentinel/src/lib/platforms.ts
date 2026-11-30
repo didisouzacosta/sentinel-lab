@@ -5,9 +5,10 @@
  * phase 3) serves it. Keep it dependency-free plain TypeScript: it is
  * compiled by both the worker and the dashboard (DOM lib, no Workers types).
  *
- * Sentinel speaks the Sentry ingestion protocol, so every entry is "a
- * Sentry SDK (or a hand-built envelope) pointed at the Sentinel DSN". What
- * differs per platform is the package, where init goes, and the caveats.
+ * Sentinel speaks the Sentry ingestion protocol, so every entry is "an SDK
+ * (Sentinel's own where one exists, otherwise a Sentry SDK or a hand-built
+ * envelope) pointed at the Sentinel DSN". What differs per platform is the
+ * package, where init goes, and the caveats.
  */
 
 export type PlatformId =
@@ -48,9 +49,10 @@ export interface PlatformGuide {
 	/** Value stored on `projects.platform` for new projects. */
 	projectPlatform: string;
 	/**
-	 * `verified` — exercised end to end against Sentinel (lab/ suites or the
-	 * worker's own tests); `protocol` — uses the same Sentry envelope wire
-	 * format, expected to work but not run here yet.
+	 * `verified` — exercised end to end against Sentinel (lab/ suites, the
+	 * worker's own tests, or the SDK's own examples); `protocol` — uses the
+	 * same envelope wire format, expected to work but not tested with
+	 * Sentinel yet.
 	 */
 	support: 'verified' | 'protocol';
 	/** Where the verification lives, for `verified` entries. */
@@ -89,6 +91,12 @@ export function ingestOrigin(dsn?: string): string {
 /** Sentinel's own iOS SDK, installed by SPM from its tags (first release: 0.1.0). */
 const SENTINELKIT_URL = 'https://github.com/didisouzacosta/sentinel-ios';
 
+/** Sentinel's own JavaScript SDK (Node, Deno, Cloudflare Workers, Hono): npm and JSR, no dependencies. */
+const SENTINEL_JS_PACKAGE = '@didisouzacosta/sentinel';
+const SENTINEL_JS_URL = 'https://github.com/didisouzacosta/sentinel-js';
+const SENTINEL_JS_PRIVACY =
+	'Private by default: no request body or IP, request headers from an allowlist, secret query values masked, the user only by id.';
+
 // Latest on Maven Central when this was written; Gradle needs an explicit version.
 const ANDROID_SDK_VERSION = '8.65.1';
 
@@ -124,7 +132,7 @@ export function reportError(
   const eventId = crypto.randomUUID().replaceAll("-", "");
   const event = {
     event_id: eventId,
-    timestamp: Date.now() / 1000,
+    timestamp: new Date().toISOString(),
     platform: "javascript",
     level: "error",
     ...extra,
@@ -168,43 +176,59 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		id: 'node',
 		name: 'Node.js',
 		summary:
-			'Servers and scripts on Node.js (Express, Fastify, Nest, Hono on Node) with @sentry/node.',
+			'Servers and scripts on Node.js 22+ (Express, Fastify, Nest, Hono on Node) with Sentinel JS, our own SDK with no dependencies.',
 		projectPlatform: 'node',
 		support: 'verified',
-		verifiedBy: 'lab/node-test.mjs (official @sentry/node)',
+		verifiedBy:
+			'Sentinel JS contract envelope (test/fixtures/sentinel-js-handled-error.envelope) accepted by the worker, and its examples/node sent to a local and the production Sentinel; @sentry/node in lab/node-test.mjs',
 		browser: false,
-		notes: [],
+		notes: [
+			'ESM only: import it (CommonJS on Node 22.12+ can also require() it).',
+			'Uncaught exceptions and unhandled rejections are captured; the process still exits as Node does, after up to 2 s spent sending. beforeExit and SIGTERM send what is waiting.',
+			SENTINEL_JS_PRIVACY,
+			`Prefer the Sentry SDK? @sentry/node also works: npm install @sentry/node, then Sentry.init({ dsn }). Docs: ${SENTINEL_JS_URL}`,
+		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
-			{ title: 'Install the SDK', language: 'Terminal', code: 'npm install @sentry/node --save' },
 			{
-				title: 'Initialize it before anything else',
-				language: 'instrument.js',
-				code: `import * as Sentry from "@sentry/node";\n\nSentry.init({ dsn: "${dsn}" });`,
+				title: 'Install the SDK',
+				language: 'Terminal',
+				code: `npm install ${SENTINEL_JS_PACKAGE}`,
+			},
+			{
+				title: 'Start it once at startup',
+				language: 'index.ts',
+				code: `import { Sentinel } from "${SENTINEL_JS_PACKAGE}/node";\n\nSentinel.start({ dsn: "${dsn}", release: "my-app@1.0.0" });\n\n// In your catch blocks:\nSentinel.capture(error, { tags: { route: "/orders" } });`,
+			},
+			{
+				title: 'Send a test event',
+				description: 'It shows up under Issues in a few seconds.',
+				language: 'index.ts',
+				code: 'Sentinel.capture({ message: "Hello from Sentinel JS", level: "info" });\nawait Sentinel.flush(2000);',
 			},
 		],
 	},
 	{
 		id: 'cloudflare-workers',
 		name: 'Cloudflare Workers',
-		summary: 'Workers, including Hono apps, with @sentry/cloudflare.',
+		summary:
+			'Workers, including Hono apps, with Sentinel JS, our own SDK: no dependencies, no nodejs_compat.',
 		projectPlatform: 'cloudflare-workers',
-		support: 'protocol',
+		support: 'verified',
+		verifiedBy:
+			"Sentinel JS examples/worker (workerd, with Hono) against a local Sentinel, and the Tem Horário API's real bundle (Workers + Hono, under wrangler dev) reporting to the production Sentinel",
 		browser: false,
 		notes: [
-			'Hono catches errors in app.onError, so the SDK never sees them: report them there, as below.',
+			'Hono catches handler errors in app.onError, so withSentinel never sees them: the sentinel() middleware captures them, with route, method and request_id tags.',
+			'Frames point into your bundle (index.js:120, with the real function names) until Sentinel resolves source maps for Workers.',
+			SENTINEL_JS_PRIVACY,
 			'Same Cloudflare account as Sentinel? A service binding to its SentinelRpc entrypoint skips the public HTTP hop (see the README, "Service Binding with RPC").',
-			'Prefer no SDK at all? The "No SDK (envelope)" guide is ~30 lines and has no dependencies.',
+			'Prefer the Sentry SDK? @sentry/cloudflare also works (it needs the nodejs_als flag). Or the "No SDK (envelope)" guide: ~30 lines, no dependencies.',
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
 			{
 				title: 'Install the SDK',
 				language: 'Terminal',
-				code: 'npm install @sentry/cloudflare --save',
-			},
-			{
-				title: 'Enable AsyncLocalStorage',
-				language: 'wrangler.jsonc',
-				code: '{\n  "compatibility_flags": ["nodejs_als"]\n}',
+				code: `npm install ${SENTINEL_JS_PACKAGE}`,
 			},
 			{
 				title: 'Store the DSN as a secret',
@@ -213,8 +237,10 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			},
 			{
 				title: 'Wrap the worker (Hono shown)',
+				description:
+					'withSentinel starts the SDK from env, captures what fetch, scheduled and queue throw, and sends through ctx.waitUntil.',
 				language: 'src/index.ts',
-				code: `import * as Sentry from "@sentry/cloudflare";\nimport { Hono } from "hono";\n\nconst app = new Hono<{ Bindings: Env }>();\n\napp.onError((err, c) => {\n  Sentry.captureException(err);\n  return c.json({ error: "internal_error" }, 500);\n});\n\nexport default Sentry.withSentry(\n  (env: Env) => ({ dsn: env.SENTINEL_DSN }),\n  app,\n);`,
+				code: `import { withSentinel } from "${SENTINEL_JS_PACKAGE}/cloudflare";\nimport { sentinel } from "${SENTINEL_JS_PACKAGE}/hono";\nimport { Hono } from "hono";\n\nconst app = new Hono<{ Bindings: Env }>();\napp.use("*", sentinel());\n\nexport default withSentinel(\n  (env: Env) => ({ dsn: env.SENTINEL_DSN }),\n  app,\n);`,
 			},
 		],
 	},
@@ -252,21 +278,29 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 	{
 		id: 'deno',
 		name: 'Deno',
-		summary: 'Deno and Deno Deploy with @sentry/deno.',
+		summary:
+			'Deno 2+ with Sentinel JS, our own SDK: no dependencies, network permission only (Deno Deploy should work but is not tested).',
 		projectPlatform: 'deno',
-		support: 'protocol',
+		support: 'verified',
+		verifiedBy:
+			'Sentinel JS examples/deno (--allow-net only) sent to a local and the production Sentinel',
 		browser: false,
 		notes: [
-			'A Deno project deployed to Cloudflare Workers runs on Workers, not Deno: use that guide (or No SDK).',
+			'A Deno project deployed to Cloudflare Workers runs on Workers, not Deno: use that guide.',
+			'Uncaught errors and unhandled rejections are captured, then Deno exits as it would. Errors inside Deno.serve handlers are yours to capture, as below.',
+			SENTINEL_JS_PRIVACY,
+			'Prefer the Sentry SDK? npm:@sentry/deno also works.',
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
+			{ title: 'Add the SDK', language: 'Terminal', code: `deno add jsr:${SENTINEL_JS_PACKAGE}` },
 			{
-				title: 'Initialize the SDK',
+				title: 'Start it once at startup',
 				language: 'main.ts',
-				code: `import * as Sentry from "npm:@sentry/deno";\n\nSentry.init({ dsn: "${dsn}" });`,
+				code: `import { Sentinel } from "${SENTINEL_JS_PACKAGE}/deno";\n\nSentinel.start({ dsn: "${dsn}" });\n\nDeno.serve(async (request) => {\n  try {\n    return await handle(request);\n  } catch (error) {\n    Sentinel.capture(error, { request });\n    return new Response("Internal error", { status: 500 });\n  }\n});`,
 			},
 			{
-				title: 'Allow the network call',
+				title: 'Allow only the network call',
+				description: 'The SDK needs no other permission, so Deno never prompts for it.',
 				language: 'Terminal',
 				code: `deno run --allow-net=${hostOf(dsn)} main.ts`,
 			},
@@ -275,17 +309,20 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 	{
 		id: 'bun',
 		name: 'Bun',
-		summary: 'Bun servers and scripts with @sentry/bun.',
+		summary: 'Bun servers and scripts with the Node entry of Sentinel JS (not tested on Bun yet).',
 		projectPlatform: 'bun',
 		support: 'protocol',
 		browser: false,
-		notes: [],
+		notes: [
+			'Not tested on Bun yet: the Node entry uses only Node APIs that Bun implements (process events, os).',
+			'Prefer the Sentry SDK? @sentry/bun also works.',
+		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
-			{ title: 'Install the SDK', language: 'Terminal', code: 'bun add @sentry/bun' },
+			{ title: 'Install the SDK', language: 'Terminal', code: `bun add ${SENTINEL_JS_PACKAGE}` },
 			{
-				title: 'Initialize it before anything else',
-				language: 'instrument.ts',
-				code: `import * as Sentry from "@sentry/bun";\n\nSentry.init({ dsn: "${dsn}" });`,
+				title: 'Start it once at startup',
+				language: 'index.ts',
+				code: `import { Sentinel } from "${SENTINEL_JS_PACKAGE}/node";\n\nSentinel.start({ dsn: "${dsn}" });\n\n// In your catch blocks:\nSentinel.capture(error);`,
 			},
 		],
 	},

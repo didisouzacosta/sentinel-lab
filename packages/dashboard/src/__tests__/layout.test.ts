@@ -164,8 +164,8 @@ describe('Connect page', () => {
 
 		expect(wrapper.get('[data-testid="connect-dsn"]').text()).toContain('https://key@host/p1');
 		// Node project → Node.js steps with the DSN filled in
-		expect(wrapper.text()).toContain('npm install @sentry/node');
-		expect(wrapper.text()).toContain('Sentry.init({ dsn: "https://key@host/p1" })');
+		expect(wrapper.text()).toContain('npm install @didisouzacosta/sentinel');
+		expect(wrapper.text()).toContain('Sentinel.start({ dsn: "https://key@host/p1"');
 
 		await wrapper.get('[data-testid="connect-tab-mcp"]').trigger('click');
 		await flushPromises();
@@ -251,12 +251,13 @@ describe('Connect page', () => {
 			'select[data-testid="connect-platform-select"]',
 		);
 		expect(platforms.element.value).toBe('cloudflare-workers');
-		expect(wrapper.text()).toContain('npm install @sentry/cloudflare');
+		expect(wrapper.text()).toContain('npm install @didisouzacosta/sentinel');
+		expect(wrapper.text()).toContain('app.use("*", sentinel())');
 		expect(wrapper.text()).toContain('app.onError');
 		expect(wrapper.get('[data-testid="connect-platform-notes"]').text()).toContain('Hono');
 
 		await platforms.setValue('deno');
-		expect(wrapper.text()).toContain('npm:@sentry/deno');
+		expect(wrapper.text()).toContain('deno add jsr:@didisouzacosta/sentinel');
 		expect(wrapper.text()).toContain('--allow-net=sentinel.example.com');
 
 		await platforms.setValue('envelope');
