@@ -4,7 +4,7 @@ O plano completo, com decisões, requisitos, critérios de aceite e fases, fica 
 
 ## O que é
 
-- **SDK próprio** para Node 20+, Deno 2+ e Cloudflare Workers, com um middleware para Hono. Não usa nenhum `@sentry/*` e tem zero dependências.
+- **SDK próprio** para Node 22+, Deno 2+ e Cloudflare Workers, com um middleware para Hono. Não usa nenhum `@sentry/*` e tem zero dependências.
 - **Pacote** `@didisouzacosta/sentinel`, com API no estilo do SentinelKit (`Sentinel.start`, `capture`, breadcrumbs, tags, `setUser({ id })`, `flush`).
 - **Protocolo:** fala o formato envelope que este servidor já entende. **O servidor não muda.**
 - **Fora da v1:** tracing, sessões, profiling e source maps. Browser e Expo terão planos próprios.
