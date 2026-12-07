@@ -195,7 +195,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		projectPlatform: 'javascript-react',
 		support: 'verified',
 		verifiedBy:
-			'Sentinel JS test/browser/react.pw.ts: React DOM 19 and 18, production and development builds, in Chromium (boundary, uncaught, app-boundary and hydration errors, one event each), and its examples/react sent to a local Sentinel; the envelope is the /browser one the worker’s contract tests accept',
+			'Sentinel JS test/browser/react.pw.ts: React DOM 19 and 18, production and development builds, in Chromium (boundary, uncaught, app-boundary and hydration errors, one event each) and its examples/react production build; the envelope is the /browser one the worker’s contract tests accept',
 		browser: true,
 		notes: [
 			'The DSN is public by design: it can only send events, never read them.',
