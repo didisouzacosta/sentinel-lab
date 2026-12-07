@@ -1,6 +1,6 @@
 # Sentinel na Cloudflare
 
-Rastreador de erros compatível com o Sentry (os SDKs do Sentry funcionam trocando só o DSN), rodando
+Rastreador de erros que fala o protocolo do Sentry, com SDKs próprios (iOS e JavaScript), rodando
 inteiro na sua conta da Cloudflare: um Worker, Durable Objects com SQLite, R2 e uma fila. Sem servidor
 para cuidar.
 
@@ -29,7 +29,7 @@ integrações com Slack e Kaneo, anexos e arquivos de depuração (dSYM e ProGua
 ```mermaid
 flowchart LR
     subgraph Origem
-        SDK[SDKs do Sentry<br/>web, back, iOS, Android]
+        SDK[SDKs do Sentinel<br/>web, back, iOS]
         CLI[sentry-cli<br/>dSYM e mapeamentos]
         IA[Agente de IA<br/>MCP]
         P[Você no painel]
@@ -217,15 +217,18 @@ Regras:
 
 ```text
 Quero mandar os erros deste projeto para o meu Sentinel, em https://<sentinel.suaempresa.com.br>.
-O Sentinel fala o protocolo do Sentry: use o SDK oficial do Sentry da linguagem com o DSN
-<https://CHAVE@sentinel.suaempresa.com.br/PROJETO> (painel → Setup).
+O DSN é <https://CHAVE@sentinel.suaempresa.com.br/PROJETO> (painel → Setup, que tem o guia de cada
+plataforma).
 
 Faça:
-1. Descubra a linguagem e o framework e instale o SDK do Sentry certo, com o DSN vindo de variável de
-   ambiente (nunca fixo no código) e desligado em desenvolvimento e nos testes.
+1. Descubra a linguagem e o framework e use o SDK do Sentinel: o Sentinel JS (@didisouzacosta/sentinel)
+   em Node, Deno, Cloudflare Workers e Hono; no browser e no Astro, por enquanto, o @sentry/browser; em
+   outras linguagens, o guia "No SDK (envelope)" do painel. O DSN vem de variável de ambiente (nunca
+   fixo no código) e fica desligado em desenvolvimento e nos testes.
 2. Se o projeto já tem uma camada de erros (interface, adapter), ponha o Sentinel atrás dela.
 3. Ligue release (versão do app) e environment (produção, staging). Desligue o envio de dados pessoais
-   (sendDefaultPii: false) e não mande nome, e-mail, telefone nem corpo de requisição.
+   (no @sentry/browser, sendDefaultPii: false) e não mande nome, e-mail, telefone nem corpo de
+   requisição.
 4. Se o site tem Content-Security-Policy, libere o host do Sentinel em connect-src.
 5. Teste com um erro de propósito e me diga onde ver a issue no painel.
 ```

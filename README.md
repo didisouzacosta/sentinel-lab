@@ -25,7 +25,7 @@
 
 > **⚠️ Disclaimer:** This is a toy project and a very poor imitation of Sentry. It doesn't even represent 0.1% of all Sentry features. This should not be taken seriously or used in any production environment where you actually care about error tracking. Please use the real [Sentry](https://sentry.io) for production workloads.
 
-Workers Sentinel is a lightweight, self-hosted error tracking and monitoring solution that runs entirely on your Cloudflare account. It accepts events using the Sentry SDK wire format, allowing you to use existing Sentry SDKs by simply changing the DSN endpoint. All your error data is stored securely in SQLite-backed Durable Objects, giving you full control over your information.
+Workers Sentinel is a lightweight, self-hosted error tracking and monitoring solution that runs entirely on your Cloudflare account. It accepts events in the Sentry SDK wire format: Sentinel's own SDKs (SentinelKit for iOS, Sentinel JS for Node, Deno and Cloudflare Workers) send them, and an app already on a Sentry SDK keeps working by changing only the DSN. All your error data is stored securely in SQLite-backed Durable Objects, giving you full control over your information.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/didisouzacosta/sentinel-lab/tree/main/template)
 
@@ -73,7 +73,7 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 - Serverless architecture scales automatically
 
 **🔌 SDK Compatible**
-- Works with existing Sentry SDKs
+- Sentinel's own SDKs, or any client that speaks the Sentry envelope
 - Just change your DSN endpoint
 - Supports JavaScript, Python, Go, and more
 
@@ -90,7 +90,7 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 
 ## Key Features
 
-- **🔌 Sentry SDK Compatible**: Use existing Sentry SDKs by changing only the DSN endpoint
+- **🔌 Sentry Protocol Compatible**: Sentinel's own SDKs speak the Sentry envelope; apps already on a Sentry SDK keep working by changing only the DSN
 - **🔒 Secure & Private**: Self-hosted on your Cloudflare account with no third-party data access
 - **🔐 Smart Authentication**: Automatic first-user admin setup with session-based auth
 - **🔑 Passkeys (WebAuthn)**: Register named passkeys and sign in usernameless with a fingerprint, face, or security key — no password needed; managed from the account Settings page
@@ -263,7 +263,7 @@ function reportError(env: Env, error: unknown) {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     try {
-      return await handle(request, env); // your worker code
+      return new Response('Hello!'); // your worker code
     } catch (error) {
       ctx.waitUntil(reportError(env, error).catch(() => {}));
       return new Response('Internal error', { status: 500 });

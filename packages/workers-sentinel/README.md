@@ -23,7 +23,7 @@
 
 # Workers Sentinel
 
-Workers Sentinel is a lightweight, self-hosted error tracking and monitoring solution that runs entirely on your Cloudflare account. It accepts events using the Sentry SDK wire format, allowing you to use existing Sentry SDKs by simply changing the DSN endpoint. All your error data is stored securely in SQLite-backed Durable Objects, giving you full control over your information.
+Workers Sentinel is a lightweight, self-hosted error tracking and monitoring solution that runs entirely on your Cloudflare account. It accepts events in the Sentry SDK wire format: Sentinel's own SDKs (SentinelKit for iOS, Sentinel JS for Node, Deno and Cloudflare Workers) send them, and an app already on a Sentry SDK keeps working by changing only the DSN. All your error data is stored securely in SQLite-backed Durable Objects, giving you full control over your information.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/didisouzacosta/sentinel-lab/tree/main/template)
 
@@ -63,7 +63,7 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 - Serverless architecture scales automatically
 
 **🔌 SDK Compatible**
-- Works with existing Sentry SDKs
+- Sentinel's own SDKs, or any client that speaks the Sentry envelope
 - Just change your DSN endpoint
 - Supports JavaScript, Python, Go, and more
 
@@ -79,7 +79,7 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 
 ## Key Features
 
-- **🔌 Sentry SDK Compatible**: Use existing Sentry SDKs by changing only the DSN endpoint
+- **🔌 Sentry Protocol Compatible**: Sentinel's own SDKs speak the Sentry envelope; apps already on a Sentry SDK keep working by changing only the DSN
 - **🔒 Secure & Private**: Self-hosted on your Cloudflare account with no third-party data access
 - **🔐 Smart Authentication**: Automatic first-user admin setup with session-based auth
 - **📊 Issue Grouping**: Automatic fingerprinting groups similar errors into issues
@@ -217,16 +217,16 @@ Workers Sentinel automatically tracks releases when your SDK is configured with 
 - **Regression detection**: If a previously resolved issue reappears in a new event, Sentinel automatically reopens it by setting its status back to `unresolved`. Issues marked as `ignored` are not affected — only `resolved` issues are reopened.
 - **Dashboard views**: Browse all releases for a project, see event and issue counts per release, and drill into individual releases to see which issues appeared.
 
-### Configuring Releases in Sentry SDKs
+### Configuring Releases
 
 ```javascript
-Sentry.init({
+Sentinel.start({
   dsn: 'https://<public_key>@<your-worker>.workers.dev/<project_id>',
   release: 'my-app@1.2.0',
 });
 ```
 
-Most Sentry SDKs support the `release` option — refer to your SDK's documentation for details.
+SentinelKit (iOS) takes `options.release` the same way; the "No SDK" envelope sets `release` on the event.
 
 ## Architecture
 
