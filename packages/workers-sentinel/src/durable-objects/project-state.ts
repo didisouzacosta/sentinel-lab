@@ -30,6 +30,7 @@ import {
 	buildSlackRegressionReply,
 	type SlackIssue,
 } from '../lib/slack-message';
+import { applySourceMaps, restoreSourceMappedFrames, SourceMapCache } from '../lib/sourcemap-apply';
 import { hasTag, setEventTag } from '../lib/symbolicate';
 import { MAX_CACHED_ANSWER_CHARS, SYMBOLICATION_CACHE_TTL_MS } from '../lib/symbolication-cache';
 import type {
@@ -61,6 +62,8 @@ const DEFAULT_MAX_SYMBOLICATIONS_PER_HOUR = 500;
 const REPROCESS_MAX_ISSUES = 200;
 const REPROCESS_EVENTS_PER_ISSUE = 20;
 const REPROCESS_MAX_EVENT_CHARS = 1_500_000;
+/** Recent events of a release mapped again after one of its source maps is uploaded (WM5). */
+const SOURCEMAP_REPROCESS_EVENTS = 100;
 
 /** Cached Symbolicator answers kept per project (lib/symbolication-cache.ts). */
 const SYMBOLICATION_CACHE_MAX_ENTRIES = 2000;
@@ -516,6 +519,24 @@ export class ProjectState extends DurableObject<Env> {
 	private initialized = false;
 	private rateLimitCount = 0;
 	private rateLimitBucket = '';
+	/** Parsed source maps, applied at ingestion (lib/sourcemap-apply.ts). */
+	private readonly sourceMaps = new SourceMapCache({
+		filesFor: (release) =>
+			this.sql
+				.exec('SELECT file_url FROM source_maps WHERE release = ?', release)
+				.toArray()
+				.map((row) => String(row.file_url)),
+		load: (release, fileUrl) => {
+			const row = this.sql
+				.exec(
+					'SELECT content FROM source_maps WHERE release = ? AND file_url = ?',
+					release,
+					fileUrl,
+				)
+				.toArray()[0];
+			return row ? String(row.content) : null;
+		},
+	});
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -1044,6 +1065,8 @@ export class ProjectState extends DurableObject<Env> {
 		}
 
 		const event = this.redactEvent(sanitizeEvent(rawEvent));
+		// Source maps before the fingerprint: issues group by the original code (WM5).
+		this.applySourceMapsSafely(event);
 		// Debug files this crash needs and the project does not have yet
 		// (lib/debug-files.ts neededDebugImages): tagged here, remembered per
 		// issue after the commit, and cleared by reprocessing on upload.
@@ -3841,9 +3864,112 @@ export class ProjectState extends DurableObject<Env> {
 			size,
 		);
 
+		this.sourceMaps.invalidate(release);
+		const reprocessed = this.reprocessForSourceMaps(release);
 		return this.jsonResponse({
 			sourceMap: { id, release, fileUrl, createdAt: now, size },
+			reprocessed,
 		});
+	}
+
+	/** Applies the source maps without ever failing the ingestion: on a bug, the frames stay as received. */
+	private applySourceMapsSafely(event: SentryEvent): void {
+		try {
+			applySourceMaps(event, this.sourceMaps);
+		} catch (error) {
+			console.error(
+				'Source maps not applied:',
+				error instanceof Error ? error.message.slice(0, 120) : 'unknown',
+			);
+		}
+	}
+
+	/**
+	 * After an upload: maps the release's recent events again, in place, in
+	 * the issue they are in (like native reprocessing), and points the
+	 * mapped fingerprint at that issue so new events keep landing there.
+	 * Returns how many events changed.
+	 */
+	private reprocessForSourceMaps(release: string): number {
+		const rows = this.sql
+			.exec(
+				'SELECT id, issue_id, data FROM events WHERE release = ? ORDER BY received_at DESC LIMIT ?',
+				release,
+				SOURCEMAP_REPROCESS_EVENTS,
+			)
+			.toArray();
+		let updated = 0;
+		try {
+			this.ctx.storage.transactionSync(() => {
+				const newestMapped = new Map<string, SentryEvent>();
+				for (const row of rows) {
+					let data: SentryEvent;
+					try {
+						data = JSON.parse(String(row.data)) as SentryEvent;
+					} catch {
+						continue;
+					}
+					restoreSourceMappedFrames(data);
+					const outcome = applySourceMaps(data, this.sourceMaps);
+					if (!outcome) continue;
+					const text = JSON.stringify(data);
+					if (text.length > REPROCESS_MAX_EVENT_CHARS) continue;
+					const eventId = String(row.id);
+					const issueId = String(row.issue_id);
+					this.sql.exec(
+						'UPDATE events SET data = ?, tags = ? WHERE id = ?',
+						text,
+						data.tags ? JSON.stringify(data.tags) : null,
+						eventId,
+					);
+					this.sql.exec(
+						"DELETE FROM event_tags WHERE event_id = ? AND key = 'sourcemaps'",
+						eventId,
+					);
+					this.sql.exec(
+						'INSERT OR IGNORE INTO event_tags (event_id, issue_id, key, value) VALUES (?, ?, ?, ?)',
+						eventId,
+						issueId,
+						'sourcemaps',
+						outcome,
+					);
+					if (outcome !== 'missing' && !newestMapped.has(issueId)) newestMapped.set(issueId, data);
+					updated++;
+				}
+				for (const [issueId, newest] of newestMapped) {
+					this.sql.exec(
+						'UPDATE issues SET culprit = ?, metadata = ? WHERE id = ?',
+						extractCulprit(newest),
+						JSON.stringify(extractMetadata(newest)),
+						issueId,
+					);
+					const mappedFingerprint = generateFingerprint(newest);
+					const owned = this.sql
+						.exec(
+							'SELECT 1 FROM issues WHERE fingerprint = ? UNION SELECT 1 FROM fingerprint_redirects WHERE fingerprint = ?',
+							mappedFingerprint,
+							mappedFingerprint,
+						)
+						.toArray();
+					if (owned.length === 0) {
+						this.sql.exec(
+							'INSERT INTO fingerprint_redirects (fingerprint, target_issue_id, created_at) VALUES (?, ?, ?)',
+							mappedFingerprint,
+							issueId,
+							new Date().toISOString(),
+						);
+					}
+				}
+			});
+		} catch (error) {
+			// The upload itself is stored; only the reprocessing rolled back.
+			console.error(
+				'Source map reprocessing failed:',
+				error instanceof Error ? error.message.slice(0, 120) : 'unknown',
+			);
+			return 0;
+		}
+		return updated;
 	}
 
 	private async handleListSourceMaps(request: Request): Promise<Response> {
@@ -3912,7 +4038,9 @@ export class ProjectState extends DurableObject<Env> {
 			return this.jsonResponse({ error: 'missing_id' }, 400);
 		}
 
+		const row = this.sql.exec('SELECT release FROM source_maps WHERE id = ?', id).toArray()[0];
 		this.sql.exec('DELETE FROM source_maps WHERE id = ?', id);
+		if (row) this.sourceMaps.invalidate(String(row.release));
 		return this.jsonResponse({ success: true });
 	}
 
