@@ -158,3 +158,38 @@ describe('issue detail message box', () => {
 		expect(mockApi.calls.length).toBeGreaterThan(0);
 	});
 });
+
+describe('issue detail component stack (Sentinel JS /react)', () => {
+	it('lists the React component stack, one component per line, with the React version', async () => {
+		const wrapper = await mountIssueDetail([
+			makeEvent({
+				contexts: {
+					react: {
+						version: '19.3.1',
+						componentStack:
+							'\n    at Cart (https://shop.example/assets/app.js:10:5)\n    at ErrorBoundary (https://shop.example/assets/app.js:3:1)',
+					},
+				},
+			}),
+		]);
+
+		const card = wrapper.find('[data-testid="issue-component-stack"]');
+		expect(card.exists()).toBe(true);
+		expect(card.text()).toContain('React 19.3.1');
+		expect(card.findAll('li').map((li) => li.text())).toEqual([
+			'at Cart (https://shop.example/assets/app.js:10:5)',
+			'at ErrorBoundary (https://shop.example/assets/app.js:3:1)',
+		]);
+	});
+
+	it('shows nothing without a component stack, or when it is not a string', async () => {
+		for (const contexts of [
+			undefined,
+			{ react: { version: '19.3.1' } },
+			{ react: { componentStack: 42 } },
+		]) {
+			const wrapper = await mountIssueDetail([makeEvent(contexts ? { contexts } : {})]);
+			expect(wrapper.find('[data-testid="issue-component-stack"]').exists()).toBe(false);
+		}
+	});
+});

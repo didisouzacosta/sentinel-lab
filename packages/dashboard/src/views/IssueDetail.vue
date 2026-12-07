@@ -16,6 +16,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api/client';
 import AttachmentList from '../components/AttachmentList.vue';
+import AppComponentStack from '../components/app/AppComponentStack.vue';
 import AppIssueDebugFiles from '../components/app/AppIssueDebugFiles.vue';
 import AppMissingDebugFileTag from '../components/app/AppMissingDebugFileTag.vue';
 import AppStackFrame from '../components/app/AppStackFrame.vue';
@@ -118,6 +119,11 @@ interface Event {
 		level?: string;
 		timestamp?: string;
 	}>;
+	contexts?: {
+		/** Sentinel JS /react: the component tree where the error was thrown. */
+		react?: { componentStack?: unknown; version?: unknown };
+		[name: string]: unknown;
+	};
 }
 
 /** A Kaneo task or Slack message linked to this issue. */
@@ -252,6 +258,16 @@ const eventInfo = computed(() => {
 		...(e.environment ? [{ label: 'Environment', value: e.environment }] : []),
 		...(e.release ? [{ label: 'Release', value: e.release, mono: true }] : []),
 	];
+});
+/** React's component stack (Sentinel JS /react), shown next to the stack trace. */
+const componentStack = computed(() => {
+	const react = selectedEvent.value?.contexts?.react;
+	const stack = react?.componentStack;
+	if (typeof stack !== 'string' || !stack.trim()) return null;
+	return {
+		stack,
+		version: typeof react?.version === 'string' ? react.version : null,
+	};
 });
 const userInfo = computed(() => {
 	const u = selectedEvent.value?.user;
@@ -688,6 +704,14 @@ onMounted(() => loadIssue());
 							/>
 						</div>
 					</UiCard>
+
+					<!-- React component stack (Sentinel JS /react) -->
+					<AppComponentStack
+						v-if="componentStack"
+						:stack="componentStack.stack"
+						:version="componentStack.version"
+						data-testid="issue-component-stack"
+					/>
 
 					<!-- Debug files the selected event needs (native crashes) -->
 					<AppIssueDebugFiles

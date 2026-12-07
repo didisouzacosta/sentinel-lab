@@ -195,6 +195,7 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 | Platform | Project `platform` | SDK | Status |
 |---|---|---|---|
 | Browser | `javascript` | Sentinel JS `@didisouzacosta/sentinel/browser` | ✅ tested (Sentinel JS browser contract envelope accepted by the worker as `text/plain`; its Chromium tests; its browser example against a local Sentinel, source-mapped in the dashboard) |
+| React (18 and 19) | `javascript-react` | Sentinel JS `/browser` + `/react` (root error handlers, `<ErrorBoundary>`, component stack) | ✅ tested (Sentinel JS React tests: React DOM 19 and 18, production and development builds, in Chromium; its React example against a local Sentinel) |
 | Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+) | ✅ tested (Sentinel JS contract envelope accepted by the worker; its Node example sent to a local and the production Sentinel) |
 | Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono` | ✅ tested (Sentinel JS Worker example with Hono against a local Sentinel; the Tem Horário API's real bundle, under `wrangler dev`, reporting to the production Sentinel) |
 | Astro | `javascript-astro` | Sentinel JS `/astro` (integration for pages, middleware for server routes) | ✅ tested (Sentinel JS Astro example: browser, page, streaming-component and endpoint errors in Chromium on the Node adapter, and on the Cloudflare adapter under workerd) |
