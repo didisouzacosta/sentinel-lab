@@ -182,7 +182,7 @@ const sentrySupported = [
 					</div>
 					<p class="flex flex-wrap items-center gap-2 text-body-s text-fg-muted" data-testid="connect-platform-summary">
 						{{ guide.summary }}
-						<UiTag>{{ guide.support === 'verified' ? 'tested with Sentinel' : 'Sentry protocol' }}</UiTag>
+						<UiTag>{{ guide.support === 'verified' ? 'tested with Sentinel' : 'not tested with Sentinel yet' }}</UiTag>
 					</p>
 					<UiAlert v-if="guide.notes.length > 0" tone="info" data-testid="connect-platform-notes">
 						<ul class="list-disc pl-5">

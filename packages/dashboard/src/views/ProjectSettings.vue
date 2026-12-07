@@ -359,7 +359,7 @@ onMounted(async () => {
 
 			<div class="flex flex-col gap-5">
 				<UiCard id="dsn" title="Client keys (DSN)" class="scroll-mt-20" padded>
-					<p class="mb-3 text-body-s text-fg-muted">Use this DSN to configure your Sentry SDK.</p>
+					<p class="mb-3 text-body-s text-fg-muted">Use this DSN to configure your SDK: Sentinel's own (iOS, Node, Deno, Workers) or any Sentry SDK.</p>
 					<UiCopyField :value="dsn" label="DSN" />
 				</UiCard>
 
