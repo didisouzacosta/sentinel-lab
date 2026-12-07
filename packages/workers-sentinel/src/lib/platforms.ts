@@ -8,8 +8,8 @@
  * Sentinel speaks the Sentry ingestion protocol, so every entry is "an SDK
  * pointed at the Sentinel DSN". The catalog lists only SDKs Sentinel
  * maintains (Sentinel JS, SentinelKit) plus a hand-built envelope; the
- * Browser and Astro guides still use @sentry/browser until Sentinel JS ships
- * its browser entry (docs/plano-sdks-proprios.md). Apps on any other Sentry
+ * Astro guide still uses @sentry/browser until Sentinel JS ships its Astro
+ * entry (docs/plano-sdks-proprios.md, phase 3). Apps on any other Sentry
  * SDK keep sending (ingestion accepts every client), but have no guide.
  */
 
@@ -89,7 +89,7 @@ export function ingestOrigin(dsn?: string): string {
 /** Sentinel's own iOS SDK, installed by SPM from its tags (first release: 0.1.0). */
 const SENTINELKIT_URL = 'https://github.com/didisouzacosta/sentinel-ios';
 
-/** Sentinel's own JavaScript SDK (Node, Deno, Cloudflare Workers, Hono): npm and JSR, no dependencies. */
+/** Sentinel's own JavaScript SDK (browsers, Node, Deno, Cloudflare Workers, Hono): npm and JSR, no dependencies. */
 const SENTINEL_JS_PACKAGE = '@didisouzacosta/sentinel';
 const SENTINEL_JS_URL = 'https://github.com/didisouzacosta/sentinel-js';
 const SENTINEL_JS_PRIVACY =
@@ -146,24 +146,44 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 	{
 		id: 'browser',
 		name: 'Browser',
-		summary: 'Any web front end (React, Vue, Svelte, plain JS) with @sentry/browser.',
+		summary:
+			'Any web front end (React, Vue, Svelte, plain JS) with Sentinel JS, our own SDK: no dependencies, about 7.5 KiB gzip.',
 		projectPlatform: 'javascript',
 		support: 'verified',
-		verifiedBy: 'lab/web (official @sentry/browser build)',
+		verifiedBy:
+			'Sentinel JS browser contract envelope (test/fixtures/sentinel-js-browser-error.envelope) accepted by the worker as a text/plain body, its Chromium tests, and its examples/browser sent to a local Sentinel with the source-mapped stack in the dashboard',
 		browser: true,
 		notes: [
-			'Upload source maps per release (project Settings → Source maps) to see original file names and lines.',
+			'The DSN is public by design: it can only send events, never read them.',
+			'Uncaught errors and unhandled promise rejections are captured (the console still shows them). Events still waiting when the page closes go out with keepalive, without cookies.',
+			'Upload source maps per release (project Settings → Source maps) under the script URL the browser loads, without query string, to see original file names and lines.',
+			'Private by default: the page URL with secret query values masked and the user-agent; breadcrumbs only for navigation and failed fetch calls; never cookies, the console or typed text.',
+			'Need the visitor\'s consent first? Pass consent: "required" and call Sentinel.grantConsent() once they agree.',
+			`Docs: ${SENTINEL_JS_URL}`,
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
 			{
 				title: 'Install the SDK',
 				language: 'Terminal',
-				code: 'npm install @sentry/browser --save',
+				code: `npm install ${SENTINEL_JS_PACKAGE}`,
 			},
 			{
-				title: 'Initialize it in your entry file',
+				title: 'Start it once in your entry file',
+				description:
+					'As early as possible on each page load; on the server, use the Node or Cloudflare Workers guide.',
 				language: 'main.ts',
-				code: `import * as Sentry from "@sentry/browser";\n\nSentry.init({ dsn: "${dsn}" });`,
+				code: `import { Sentinel } from "${SENTINEL_JS_PACKAGE}/browser";\n\nSentinel.start({ dsn: "${dsn}", release: "my-web@1.0.0" });\n\n// In your catch blocks:\nSentinel.capture(error, { tags: { flow: "checkout" } });`,
+			},
+			{
+				title: 'Allow the Sentinel origin in your CSP',
+				language: 'Content-Security-Policy',
+				code: `connect-src 'self' ${ingestOrigin(dsn)}`,
+			},
+			{
+				title: 'Send a test event',
+				description: 'It shows up under Issues in a few seconds.',
+				language: 'main.ts',
+				code: 'Sentinel.capture({ message: "Hello from Sentinel JS", level: "info" });',
 			},
 		],
 	},

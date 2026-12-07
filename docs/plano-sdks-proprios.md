@@ -12,7 +12,11 @@ O plano completo fica no repositório do SDK: [`didisouzacosta/sentinel-js` → 
   - a seção "Service Binding with RPC" do README deixa de usar o `@sentry/cloudflare`: o worker monta o envelope e chama o `captureEnvelope` (o Sentinel JS só envia por HTTP). Um teste novo, `test/rpc-capture-envelope.test.ts`, usa esse formato.
 - **Projetos antigos:** um projeto cuja plataforma saiu do catálogo abre o guia "No SDK (envelope)".
 - **Ingestão:** continua aceitando o envelope de qualquer cliente, então um app que já usa um SDK do Sentry continua enviando, sem guia. O teste `test/lab-sdk-compat.test.ts` fica.
-- **Fases 2 e 3:** os guias Browser e Astro passam para o SDK nosso (`/browser` e `/astro`); na fase 2 sai o `lab/web`.
+- **Fase 2, browser (07/12/2026):**
+  - o guia Browser passa para o `@didisouzacosta/sentinel/browser` (Sentinel JS 0.2.0), com CSP, source maps e consentimento;
+  - o teste novo `test/sentinel-js-browser-contract.test.ts` prova que a ingestão aceita o envelope do browser como `text/plain`, com só o DSN no cabeçalho do envelope;
+  - sai o `lab/web` (`@sentry/browser`), com o `lab/package.json`.
+- **Fase 3:** o guia Astro passa para o `/astro`.
 - **Fases 4 e 6:** entram os guias novos de React e React Native.
 - **Fase 5:** os source maps passam a ser aplicados na ingestão, e não só no painel.
 - **Ficam por enquanto (confirmado pelo dono em 07/12/2026):** o `sentry-cli` para dSYMs, o Symbolicator e a API `/api/0`, porque não são SDKs. O envio de mapas ProGuard fica sem guia até o SDK Android.

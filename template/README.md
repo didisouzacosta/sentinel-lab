@@ -170,17 +170,19 @@ dos apps e dos servidores, que não rodam o desafio em JavaScript.
 Crie o projeto no painel (ou pelo MCP) e use o DSN num SDK do Sentinel. A tela *Connect → SDKs* do painel tem o
 passo a passo de cada plataforma, com o DSN preenchido, e o comando do MCP.
 
-- **Back (Node, Deno, Cloudflare Workers, Hono):** o [Sentinel JS](https://github.com/didisouzacosta/sentinel-js)
-  (`@didisouzacosta/sentinel`, no npm e no JSR), sem dependências.
-- **iOS:** o [`sentinel-ios`](https://github.com/didisouzacosta/sentinel-ios) (Swift, SPM). Para ver os
-  crashes com nome de função, mande os dSYMs com o `sentry-cli`, a API ou o MCP.
-- **Site (browser, Astro):** por enquanto o `@sentry/browser`, até o Sentinel JS ganhar a entrada de browser:
+- **Browser e back (Node, Deno, Cloudflare Workers, Hono):** o [Sentinel JS](https://github.com/didisouzacosta/sentinel-js)
+  (`@didisouzacosta/sentinel`, no npm e no JSR), sem dependências. No browser:
 
 ```js
-import * as Sentry from '@sentry/browser';
+import { Sentinel } from '@didisouzacosta/sentinel/browser';
 
-Sentry.init({ dsn: 'https://CHAVE@sentinel.suaempresa.com.br/PROJETO' });
+Sentinel.start({ dsn: 'https://CHAVE@sentinel.suaempresa.com.br/PROJETO', release: 'meu-site@1.0.0' });
 ```
+
+- **iOS:** o [`sentinel-ios`](https://github.com/didisouzacosta/sentinel-ios) (Swift, SPM). Para ver os
+  crashes com nome de função, mande os dSYMs com o `sentry-cli`, a API ou o MCP.
+- **Astro:** por enquanto o `@sentry/browser` (`Sentry.init({ dsn })` num `<script>` do layout), até o
+  Sentinel JS ganhar a entrada de Astro.
 
 - **Outras linguagens (Python, PHP, Go…) e Android:** não há SDK do Sentinel ainda. O guia "No SDK
   (envelope)" do painel mostra, em TypeScript, o envio sem dependências (um POST de três linhas JSON),
@@ -223,12 +225,12 @@ plataforma).
 
 Faça:
 1. Descubra a linguagem e o framework e use o SDK do Sentinel: o Sentinel JS (@didisouzacosta/sentinel)
-   em Node, Deno, Cloudflare Workers e Hono; no browser e no Astro, por enquanto, o @sentry/browser; em
+   no browser, em Node, Deno, Cloudflare Workers e Hono; no Astro, por enquanto, o @sentry/browser; em
    outras linguagens, porte o guia "No SDK (envelope)" do painel (está em TypeScript). O DSN vem de variável de ambiente (nunca
    fixo no código) e fica desligado em desenvolvimento e nos testes.
 2. Se o projeto já tem uma camada de erros (interface, adapter), ponha o Sentinel atrás dela.
 3. Ligue release (versão do app) e environment (produção, staging). Desligue o envio de dados pessoais
-   (no @sentry/browser, sendDefaultPii: false) e não mande nome, e-mail, telefone nem corpo de
+   (no Astro, com o @sentry/browser, sendDefaultPii: false) e não mande nome, e-mail, telefone nem corpo de
    requisição.
 4. Se o site tem Content-Security-Policy, libere o host do Sentinel em connect-src.
 5. Teste com um erro de propósito e me diga onde ver a issue no painel.
