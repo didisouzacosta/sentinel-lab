@@ -28,13 +28,13 @@ node _devenv/cloudflare/demo.mjs http://127.0.0.1:8787
 
 Isso cria `demo@sentinel.local` / `sentinel-demo-password` e o projeto "CLI Feedback". Pegue o DSN no painel (Settings) e troque `https://` por `http://` para uso local.
 
-## Testes de integração com os SDKs oficiais (pasta `lab/`)
+## Teste de integração do guia Browser (pasta `lab/`)
+
+O guia Browser ainda usa o `@sentry/browser`; este teste sai quando ele trocar para o Sentinel JS (fase 2 de [docs/plano-sdks-proprios.md](../docs/plano-sdks-proprios.md)). Os testes com `@sentry/node`, PHP e os crashes nativos simulados saíram na fase 1: o Sentinel só tem guias de SDKs próprios. A compatibilidade da ingestão com os SDKs do Sentry continua coberta por `test/lab-sdk-compat.test.ts`.
 
 ```bash
 cd lab && npm install
-SENTINEL_DSN="http://<key>@127.0.0.1:8787/1" npm run test:node        # back-end
 npm run build:web && npm run serve:web                               # abrir http://127.0.0.1:8788/?dsn=<DSN>
-SENTINEL_PROJECT=1 SENTINEL_KEY=<key> npm run test:native              # crashes iOS/Android simulados
 ```
 
 Suíte do Worker: `cd packages/workers-sentinel && npx vitest run`.

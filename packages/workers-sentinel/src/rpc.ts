@@ -20,26 +20,15 @@ type SentryEnvelope = [Record<string, unknown>, Array<[Record<string, unknown>, 
  *   "services": [{ "binding": "SENTINEL", "service": "workers-sentinel", "entrypoint": "SentinelRpc" }]
  * }
  *
- * // index.ts
- * import * as Sentry from "@sentry/cloudflare";
- * import { waitUntil } from "cloudflare:workers";
- *
- * const DSN = "https://<public_key>@sentinel/<project_id>";
- *
- * export default Sentry.withSentry(
- *   (env) => ({
- *     dsn: DSN,
- *     transport: () => ({
- *       send: async (envelope) => {
- *         const rpcPromise = env.SENTINEL.captureEnvelope(DSN, envelope);
- *         waitUntil(rpcPromise);
- *         const result = await rpcPromise;
- *         return { statusCode: result.status };
- *       },
- *       flush: async () => true,
- *     }),
- *   }),
- *   { async fetch(request, env, ctx) { ... } }
+ * // index.ts: no SDK needed (Sentinel JS sends over HTTP)
+ * const eventId = crypto.randomUUID().replaceAll("-", "");
+ * const now = new Date().toISOString();
+ * ctx.waitUntil(
+ *   env.SENTINEL.captureEnvelope(env.SENTINEL_DSN, [
+ *     { event_id: eventId, sent_at: now },
+ *     [[{ type: "event" }, { event_id: eventId, timestamp: now, platform: "javascript",
+ *        level: "error", exception: { values: [{ type: err.name, value: err.message }] } }]],
+ *   ]),
  * );
  * ```
  */

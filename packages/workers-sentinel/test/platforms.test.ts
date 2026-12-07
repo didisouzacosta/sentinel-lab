@@ -28,7 +28,7 @@ describe('platform catalog', () => {
 		expect(code).toContain('<your DSN>');
 	});
 
-	it("recommends Sentinel's own JavaScript SDK on Node, Workers, Deno and Bun, with the Sentry SDK as the alternative", () => {
+	it("recommends Sentinel's own JavaScript SDK on Node, Workers, Deno and Bun, with no Sentry SDK alternative", () => {
 		for (const id of ['node', 'cloudflare-workers', 'deno', 'bun'] as const) {
 			const guide = getPlatform(id);
 			const code = guide
@@ -37,7 +37,7 @@ describe('platform catalog', () => {
 				.join('\n');
 			expect(code, id).toContain('@didisouzacosta/sentinel');
 			expect(code, id).not.toContain('@sentry/');
-			expect(guide.notes.join(' '), id).toMatch(/@sentry\//);
+			expect(guide.notes.join(' '), id).not.toMatch(/sentry/i);
 		}
 		// Bun is not tested (D15); the three others are.
 		expect(getPlatform('bun').support).toBe('protocol');
@@ -45,6 +45,26 @@ describe('platform catalog', () => {
 		for (const id of ['node', 'cloudflare-workers', 'deno'] as const) {
 			expect(getPlatform(id).support, id).toBe('verified');
 		}
+	});
+
+	it('lists only SDKs Sentinel maintains, plus Browser and Astro until their Sentinel JS entries ship', () => {
+		expect(PLATFORMS.map((p) => p.id)).toEqual([
+			'browser',
+			'node',
+			'cloudflare-workers',
+			'astro',
+			'deno',
+			'bun',
+			'ios',
+			'envelope',
+		]);
+		const usesSentrySdk = PLATFORMS.filter((p) =>
+			p
+				.steps({ dsn: DSN })
+				.some((s) => /@sentry\/|sentry-sdk|sentry\/sentry|io\.sentry:/.test(s.code)),
+		).map((p) => p.id);
+		// docs/plano-sdks-proprios.md phases 2 and 3 move these to Sentinel JS.
+		expect(usesSentrySdk).toEqual(['browser', 'astro']);
 	});
 
 	it('the No SDK reporter sends an ISO timestamp, which Sentinel keeps (D24)', () => {
@@ -77,7 +97,7 @@ describe('platform catalog', () => {
 		const cases: Array<[string | null | undefined, string]> = [
 			[undefined, 'browser'],
 			['javascript', 'browser'],
-			['javascript-react', 'browser'], // contains "java": must not become Android
+			['javascript-react', 'browser'],
 			['javascript-astro', 'astro'],
 			['node', 'node'],
 			['node-express', 'node'],
@@ -85,15 +105,19 @@ describe('platform catalog', () => {
 			['node-cloudflare-workers', 'cloudflare-workers'],
 			['deno', 'deno'],
 			['bun', 'bun'],
-			['python-django', 'python'],
-			['php-laravel', 'php'],
 			['cocoa', 'ios'],
 			['apple-ios', 'ios'],
-			['android', 'android'],
-			['java', 'android'],
 			['envelope', 'envelope'],
-			['ruby', 'other'],
-			['go', 'other'],
+			// No Sentinel SDK, including platforms the catalog used to list: the No SDK guide.
+			['python', 'envelope'],
+			['python-django', 'envelope'],
+			['php', 'envelope'],
+			['php-laravel', 'envelope'],
+			['android', 'envelope'],
+			['java', 'envelope'],
+			['other', 'envelope'],
+			['ruby', 'envelope'],
+			['go', 'envelope'],
 		];
 		for (const [stored, expected] of cases) {
 			expect(platformForProject(stored), String(stored)).toBe(expected);

@@ -151,7 +151,7 @@ const sentrySupported = [
 				/>
 			</UiCard>
 			<template v-else>
-				<UiCard title="DSN" meta="Works with any Sentry SDK" data-testid="connect-dsn">
+				<UiCard title="DSN" meta="Public: it can only send events" data-testid="connect-dsn">
 					<div class="flex flex-col gap-4 p-4 sm:flex-row sm:items-end">
 						<UiFormField v-slot="f" label="Project" id="connect-project" class="sm:w-64">
 							<UiSelect :id="f.id" v-model="projectSlug" class="w-full">

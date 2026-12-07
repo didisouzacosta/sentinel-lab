@@ -135,60 +135,65 @@ pnpm deploy
 2. **Visit your worker URL** in a browser
 3. **Register the first user** - this becomes your admin account
 4. **Create your first project** - you'll receive a DSN
-5. **Configure an SDK** with the DSN: Sentinel's own for iOS ([SentinelKit](https://github.com/didisouzacosta/sentinel-ios)) and for Node, Deno and Cloudflare Workers ([Sentinel JS](https://github.com/didisouzacosta/sentinel-js)), or any Sentry SDK (below)
+5. **Configure an SDK** with the DSN: Sentinel's own for iOS ([SentinelKit](https://github.com/didisouzacosta/sentinel-ios)) and for Node, Deno and Cloudflare Workers ([Sentinel JS](https://github.com/didisouzacosta/sentinel-js)), or the dependency-free envelope reporter (below)
 
 ## SDK Configuration
 
-Workers Sentinel is compatible with official Sentry SDKs. Simply use your Sentinel DSN instead of a Sentry DSN.
+Sentinel speaks the Sentry ingestion protocol, and its guides cover only SDKs Sentinel maintains: [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) for iOS and [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) (`@didisouzacosta/sentinel`, npm and JSR) for Node, Deno, Cloudflare Workers and Hono. The browser still uses `@sentry/browser` until Sentinel JS ships its browser entry. Any other client that sends a Sentry envelope keeps working, without a guide. The dashboard (**Connect → SDKs**) has every guide with your DSN filled in.
+
+### Cloudflare Workers
+
+```typescript
+import { withSentinel } from '@didisouzacosta/sentinel/cloudflare';
+
+export default withSentinel((env: Env) => ({ dsn: env.SENTINEL_DSN }), {
+  async fetch(request, env, ctx) {
+    // Your worker code here
+    return new Response('Hello!');
+  },
+});
+```
 
 ### Cloudflare Workers (Service Binding with RPC)
 
-For Cloudflare Workers, you can use [service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) with RPC for optimal performance. This routes requests internally within Cloudflare's network, avoiding external HTTP roundtrips and reducing latency.
-
-**Step 1:** Add a service binding to your worker's `wrangler.jsonc`:
+Same account as Sentinel? A [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) to the `SentinelRpc` entrypoint skips the public HTTP hop. Sentinel JS sends over HTTP, so this path needs no SDK:
 
 ```jsonc
+// wrangler.jsonc
 {
-  "name": "my-worker",
-  "main": "src/index.ts",
-  "compatibility_flags": ["nodejs_als"],
   "services": [
     { "binding": "SENTINEL", "service": "workers-sentinel", "entrypoint": "SentinelRpc" }
   ]
 }
 ```
 
-**Step 2:** Initialize Sentry with the RPC transport:
-
 ```typescript
-import * as Sentry from '@sentry/cloudflare';
-import { waitUntil } from 'cloudflare:workers';
-
-const DSN = 'https://<public_key>@<your-worker>.workers.dev/<project_id>';
-
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: DSN,
-    transport: () => ({
-      send: async (envelope) => {
-        const rpcPromise = env.SENTINEL.captureEnvelope(DSN, envelope);
-        waitUntil(rpcPromise);
-        const result = await rpcPromise;
-        return { statusCode: result.status };
-      },
-      flush: async () => true,
-    }),
-  }),
-  {
-    async fetch(request, env, ctx) {
-      // Your worker code here
-      return new Response('Hello!');
-    },
-  }
+const eventId = crypto.randomUUID().replaceAll('-', '');
+const now = new Date().toISOString();
+ctx.waitUntil(
+  env.SENTINEL.captureEnvelope(env.SENTINEL_DSN, [
+    { event_id: eventId, sent_at: now },
+    [[{ type: 'event' }, {
+      event_id: eventId,
+      timestamp: now,
+      platform: 'javascript',
+      level: 'error',
+      exception: { values: [{ type: err.name, value: err.message }] },
+    }]],
+  ]),
 );
 ```
 
-The `waitUntil` call ensures the RPC completes even after the HTTP response returns. The `captureEnvelope` method takes the DSN and envelope, handling authentication and ingestion internally.
+### Node.js and Deno
+
+```typescript
+import { Sentinel } from '@didisouzacosta/sentinel/node'; // or '@didisouzacosta/sentinel/deno'
+
+Sentinel.start({ dsn: 'https://<public_key>@<your-worker>.workers.dev/<project_id>' });
+
+// In your catch blocks:
+Sentinel.capture(error);
+```
 
 ### JavaScript / Browser
 
@@ -200,41 +205,11 @@ Sentry.init({
 });
 ```
 
-### Node.js
-
-```javascript
-const Sentry = require('@sentry/node');
-
-Sentry.init({
-  dsn: 'https://<public_key>@<your-worker>.workers.dev/<project_id>',
-});
-```
-
-### Python
-
-```python
-import sentry_sdk
-
-sentry_sdk.init(
-    dsn="https://<public_key>@<your-worker>.workers.dev/<project_id>",
-)
-```
-
-### Go
-
-```go
-import "github.com/getsentry/sentry-go"
-
-sentry.Init(sentry.ClientOptions{
-    Dsn: "https://<public_key>@<your-worker>.workers.dev/<project_id>",
-})
-```
-
 The DSN is displayed when you create a project in the dashboard, or you can find it in the project settings.
 
 ## Releases
 
-Workers Sentinel automatically tracks releases when your Sentry SDK is configured with a `release` option. Each event with a `release` field is associated with that release, giving you per-release error breakdowns.
+Workers Sentinel automatically tracks releases when your SDK is configured with a `release` option. Each event with a `release` field is associated with that release, giving you per-release error breakdowns.
 
 ### How It Works
 
