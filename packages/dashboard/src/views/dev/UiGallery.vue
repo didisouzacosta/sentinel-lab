@@ -14,6 +14,7 @@ import {
 	Unplug,
 } from 'lucide-vue-next';
 import { ref } from 'vue';
+import AppComponentStack from '../../components/app/AppComponentStack.vue';
 import AppConnectionHeader from '../../components/app/AppConnectionHeader.vue';
 import AppIntegrationCard from '../../components/app/AppIntegrationCard.vue';
 import AppSetupStep from '../../components/app/AppSetupStep.vue';
@@ -247,6 +248,16 @@ async function askDelete() {
 					</ol>
 				</div>
 			</UiCard>
+
+			<AppComponentStack
+				class="lg:col-span-2"
+				version="19.3.1"
+				stack="
+    at Cart (https://shop.example.com/assets/index-3f9a.js:120:18)
+    at ErrorBoundary (https://shop.example.com/assets/index-3f9a.js:44:5)
+    at main
+    at App (https://shop.example.com/assets/index-3f9a.js:310:3)"
+			/>
 
 			<UiCard title="Loading" class="lg:col-span-2">
 				<UiSkeleton :count="3" label="Loading issues" />

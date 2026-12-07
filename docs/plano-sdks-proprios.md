@@ -20,6 +20,11 @@ O plano completo fica no repositório do SDK: [`didisouzacosta/sentinel-js` → 
   - o guia Astro passa para o `@didisouzacosta/sentinel/astro` (Sentinel JS 0.2.1): a integração põe o SDK nas páginas, e o `sentinelMiddleware` captura os erros das rotas de servidor, inclusive os de componentes durante o streaming, e manda pelo `waitUntil` no Cloudflare;
   - nenhum guia usa mais um SDK do Sentry (C6);
   - o piloto é o site do Tem Horário, que troca o `reportError` caseiro pelo `/astro`.
-- **Fases 4 e 6:** entram os guias novos de React e React Native.
+- **Fase 4, React (07/12/2026):**
+  - guia novo React (`javascript-react`), com o `@didisouzacosta/sentinel/react` (Sentinel JS 0.3.0): o `rootErrorHandlers()` nas opções do `createRoot` do React 19 e o `<ErrorBoundary>` (React 18 e 19);
+  - projetos `javascript-react*` abrem esse guia; `react-native` continua no "No SDK" até a fase 6;
+  - a página do issue mostra a pilha de componentes (`contexts.react.componentStack`) num cartão abaixo do stack trace;
+  - as fixtures de contrato do Sentinel JS passam para a 0.3.0 (só a versão muda).
+- **Fase 6:** entra o guia novo de React Native.
 - **Fase 5:** os source maps passam a ser aplicados na ingestão, e não só no painel.
 - **Ficam por enquanto (confirmado pelo dono em 07/12/2026):** o `sentry-cli` para dSYMs, o Symbolicator e a API `/api/0`, porque não são SDKs. O envio de mapas ProGuard fica sem guia até o SDK Android.

@@ -31,7 +31,7 @@ describe('sentinel-js envelope contract', () => {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/x-sentry-envelope',
-				'X-Sentry-Auth': `Sentry sentry_version=7, sentry_client=sentinel.javascript/0.2.1, sentry_key=${project.publicKey}`,
+				'X-Sentry-Auth': `Sentry sentry_version=7, sentry_client=sentinel.javascript/0.3.0, sentry_key=${project.publicKey}`,
 			},
 			body: envelope,
 		});

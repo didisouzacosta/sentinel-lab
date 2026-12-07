@@ -14,6 +14,7 @@
 
 export type PlatformId =
 	| 'browser'
+	| 'react'
 	| 'node'
 	| 'cloudflare-workers'
 	| 'astro'
@@ -146,7 +147,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		id: 'browser',
 		name: 'Browser',
 		summary:
-			'Any web front end (React, Vue, Svelte, plain JS) with Sentinel JS, our own SDK: no dependencies, about 7.5 KiB gzip.',
+			'Any web front end (Vue, Svelte, plain JS; React has its own guide) with Sentinel JS, our own SDK: no dependencies, about 7.5 KiB gzip.',
 		projectPlatform: 'javascript',
 		support: 'verified',
 		verifiedBy:
@@ -182,6 +183,60 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 				title: 'Send a test event',
 				description: 'It shows up under Issues in a few seconds.',
 				language: 'main.ts',
+				code: 'Sentinel.capture({ message: "Hello from Sentinel JS", level: "info" });',
+			},
+		],
+	},
+	{
+		id: 'react',
+		name: 'React',
+		summary:
+			'React 18 and 19 apps (Vite, CRA, any bundler) with Sentinel JS, our own SDK: the browser SDK plus React’s root error handlers and an error boundary, with the component stack.',
+		projectPlatform: 'javascript-react',
+		support: 'verified',
+		verifiedBy:
+			'Sentinel JS test/browser/react.pw.ts: React DOM 19 and 18, production and development builds, in Chromium (boundary, uncaught, app-boundary and hydration errors, one event each) and its examples/react production build; the envelope is the /browser one the worker’s contract tests accept',
+		browser: true,
+		notes: [
+			'The DSN is public by design: it can only send events, never read them.',
+			'React 19: rootErrorHandlers() reports errors nobody caught (handled: false), errors any error boundary caught (handled: true) and hydration mismatches React recovered from (warning). React keeps logging them as usual.',
+			'React 18 has no root handlers for these: errors nobody caught still arrive through the browser SDK (without the component stack), but only Sentinel’s <ErrorBoundary> reports what a boundary catches. In development builds React 18 also replays each failing render, so you may see two or three extra events per error there.',
+			'Each event carries the component stack (contexts.react), shown on the issue page next to the stack trace.',
+			'Upload source maps per release (project Settings → Source maps) under the script URL the browser loads, without query string, to see original file names and lines.',
+			'React Native is not covered by this guide.',
+			`Docs: ${SENTINEL_JS_URL}`,
+		],
+		steps: ({ dsn = DSN_PLACEHOLDER }) => [
+			{
+				title: 'Install the SDK',
+				description:
+					'React itself is an optional peer of the package: only the /react entry uses it.',
+				language: 'Terminal',
+				code: `npm install ${SENTINEL_JS_PACKAGE}`,
+			},
+			{
+				title: 'Start it before the first render',
+				description:
+					'rootErrorHandlers() fills React 19’s onUncaughtError, onCaughtError and onRecoverableError (hydrateRoot takes them too). On React 18, start the SDK the same way and skip them.',
+				language: 'main.tsx',
+				code: `import { Sentinel } from "${SENTINEL_JS_PACKAGE}/browser";\nimport { rootErrorHandlers } from "${SENTINEL_JS_PACKAGE}/react";\nimport { createRoot } from "react-dom/client";\nimport { App } from "./App";\n\nSentinel.start({ dsn: "${dsn}", release: "my-web@1.0.0" });\n\ncreateRoot(document.getElementById("root")!, rootErrorHandlers()).render(<App />);`,
+			},
+			{
+				title: 'Wrap the parts that can fail',
+				description:
+					'Sentinel’s boundary sends what it catches with its tags and shows the fallback; resetError renders the children again.',
+				language: 'App.tsx',
+				code: `import { ErrorBoundary } from "${SENTINEL_JS_PACKAGE}/react";\n\nexport function App() {\n  return (\n    <ErrorBoundary\n      tags={{ area: "checkout" }}\n      fallback={({ eventId, resetError }) => (\n        <p>\n          Something went wrong (ref {eventId}). <button onClick={resetError}>Try again</button>\n        </p>\n      )}\n    >\n      <Checkout />\n    </ErrorBoundary>\n  );\n}`,
+			},
+			{
+				title: 'Allow the Sentinel origin in your CSP',
+				language: 'Content-Security-Policy',
+				code: `connect-src 'self' ${ingestOrigin(dsn)}`,
+			},
+			{
+				title: 'Send a test event',
+				description: 'It shows up under Issues in a few seconds.',
+				language: 'main.tsx',
 				code: 'Sentinel.capture({ message: "Hello from Sentinel JS", level: "info" });',
 			},
 		],
@@ -483,6 +538,8 @@ export function platformForProject(platform?: string | null): PlatformId {
 	const p = platform.toLowerCase();
 	if (p.includes('cloudflare') || p.includes('workers')) return 'cloudflare-workers';
 	if (p.includes('astro')) return 'astro';
+	if (p.includes('react-native')) return 'envelope';
+	if (p.includes('react')) return 'react';
 	if (p.includes('deno')) return 'deno';
 	if (p.includes('bun')) return 'bun';
 	if (p.includes('node')) return 'node';
