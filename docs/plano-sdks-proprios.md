@@ -14,4 +14,4 @@ O plano completo fica no repositório do SDK: [`didisouzacosta/sentinel-js` → 
 - **Fases 2 e 3:** os guias Browser e Astro passam para o SDK nosso (`/browser` e `/astro`).
 - **Fases 4 e 6:** entram os guias novos de React e React Native.
 - **Fase 5:** os source maps passam a ser aplicados na ingestão, e não só no painel.
-- **Ficam por enquanto (a confirmar com o dono):** o `sentry-cli` para dSYMs, o Symbolicator e a API `/api/0`, porque não são SDKs. O envio de mapas ProGuard fica sem guia até o SDK Android.
+- **Ficam por enquanto (confirmado pelo dono em 07/12/2026):** o `sentry-cli` para dSYMs, o Symbolicator e a API `/api/0`, porque não são SDKs. O envio de mapas ProGuard fica sem guia até o SDK Android.
