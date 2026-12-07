@@ -7,10 +7,9 @@
  *
  * Sentinel speaks the Sentry ingestion protocol, so every entry is "an SDK
  * pointed at the Sentinel DSN". The catalog lists only SDKs Sentinel
- * maintains (Sentinel JS, SentinelKit) plus a hand-built envelope; the
- * Astro guide still uses @sentry/browser until Sentinel JS ships its Astro
- * entry (docs/plano-sdks-proprios.md, phase 3). Apps on any other Sentry
- * SDK keep sending (ingestion accepts every client), but have no guide.
+ * maintains (Sentinel JS, SentinelKit) plus a hand-built envelope. Apps
+ * on any other Sentry SDK keep sending (ingestion accepts every client),
+ * but have no guide.
  */
 
 export type PlatformId =
@@ -262,30 +261,56 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		id: 'astro',
 		name: 'Astro',
 		summary:
-			'Astro sites (static or on the Cloudflare adapter): browser errors plus server routes.',
+			'Astro sites with Sentinel JS, our own SDK: an integration for the pages and a middleware for server routes (Cloudflare or Node adapter).',
 		projectPlatform: 'javascript-astro',
-		support: 'protocol',
+		support: 'verified',
+		verifiedBy:
+			"Sentinel JS examples/astro: browser errors, page, streaming-component and endpoint errors in Chromium on the Node adapter, and on the Cloudflare adapter under workerd; the envelopes are the /browser and /cloudflare ones the worker's contract tests accept",
 		browser: true,
 		notes: [
-			'The DSN is public by design: it can only send events, never read them.',
-			'Server-side code on the Cloudflare adapter follows the Cloudflare Workers (or No SDK) guide.',
+			"The DSN is public by design: it can only send events, never read them. To keep it out of the repository, read it from the build's environment (astro.config does not load .env files; use loadEnv from vite).",
+			'The middleware captures what a page, endpoint or later middleware throws, and what a layout or component throws while the page streams, with the route pattern and method as tags. Astro still shows its error page.',
+			'Not captured: bugs inside Actions (Astro answers 500 with its own JSON and keeps the error): call Sentinel.capture in the action. Prerendered pages are skipped.',
+			'On the Node adapter, import Sentinel from /node and read process.env.SENTINEL_DSN instead.',
+			'Upload source maps per release (project Settings → Source maps) under the script URL the browser loads, to see original file names and lines in browser errors.',
+			SENTINEL_JS_PRIVACY,
+			`Docs: ${SENTINEL_JS_URL}`,
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
 			{
-				title: 'Install the browser SDK',
+				title: 'Install the SDK',
 				language: 'Terminal',
-				code: 'npm install @sentry/browser --save',
+				code: `npm install ${SENTINEL_JS_PACKAGE}`,
 			},
 			{
-				title: 'Initialize it from the base layout',
-				description: 'Astro bundles <script> tags in components, so this runs once per page load.',
-				language: 'src/layouts/Base.astro',
-				code: `<script>\n  import * as Sentry from "@sentry/browser";\n\n  Sentry.init({ dsn: "${dsn}" });\n</script>`,
+				title: 'Add the integration',
+				description:
+					'It adds the browser SDK to every page. Without a DSN (local builds) nothing is added.',
+				language: 'astro.config.mjs',
+				code: `import sentinel from "${SENTINEL_JS_PACKAGE}/astro";\nimport { defineConfig } from "astro/config";\n\nexport default defineConfig({\n  integrations: [\n    sentinel({ dsn: "${dsn}", release: "my-site@1.0.0" }),\n  ],\n});`,
+			},
+			{
+				title: 'Store the DSN for server routes',
+				language: 'Terminal',
+				code: `npx wrangler secret put SENTINEL_DSN\n# paste: ${dsn}`,
+			},
+			{
+				title: 'Add the middleware (Cloudflare adapter shown)',
+				description:
+					'Put it first. It starts the SDK on the first request and sends through waitUntil when the page is done.',
+				language: 'src/middleware.ts',
+				code: `import { sentinelMiddleware } from "${SENTINEL_JS_PACKAGE}/astro";\nimport { Sentinel } from "${SENTINEL_JS_PACKAGE}/cloudflare";\nimport { env } from "cloudflare:workers";\n\nexport const onRequest = sentinelMiddleware({\n  sentinel: Sentinel,\n  start: () => ({ dsn: env.SENTINEL_DSN, release: "my-site@1.0.0" }),\n});`,
 			},
 			{
 				title: 'Allow the Sentinel origin in your CSP',
 				language: 'Content-Security-Policy',
 				code: `connect-src 'self' ${ingestOrigin(dsn)}`,
+			},
+			{
+				title: 'Send a test event',
+				description: 'From any page script. It shows up under Issues in a few seconds.',
+				language: 'src/pages/index.astro',
+				code: `<script>\n  import { Sentinel } from "${SENTINEL_JS_PACKAGE}/browser";\n\n  Sentinel.capture({ message: "Hello from Sentinel JS", level: "info" });\n</script>`,
 			},
 		],
 	},

@@ -181,8 +181,8 @@ Sentinel.start({ dsn: 'https://CHAVE@sentinel.suaempresa.com.br/PROJETO', releas
 
 - **iOS:** o [`sentinel-ios`](https://github.com/didisouzacosta/sentinel-ios) (Swift, SPM). Para ver os
   crashes com nome de função, mande os dSYMs com o `sentry-cli`, a API ou o MCP.
-- **Astro:** por enquanto o `@sentry/browser` (`Sentry.init({ dsn })` num `<script>` do layout), até o
-  Sentinel JS ganhar a entrada de Astro.
+- **Astro:** o Sentinel JS também. A integração (`@didisouzacosta/sentinel/astro` no `astro.config`)
+  põe o SDK nas páginas, e o `sentinelMiddleware` captura os erros das rotas de servidor.
 
 - **Outras linguagens (Python, PHP, Go…) e Android:** não há SDK do Sentinel ainda. O guia "No SDK
   (envelope)" do painel mostra, em TypeScript, o envio sem dependências (um POST de três linhas JSON),
@@ -225,13 +225,12 @@ plataforma).
 
 Faça:
 1. Descubra a linguagem e o framework e use o SDK do Sentinel: o Sentinel JS (@didisouzacosta/sentinel)
-   no browser, em Node, Deno, Cloudflare Workers e Hono; no Astro, por enquanto, o @sentry/browser; em
+   no browser, no Astro (integração e middleware do /astro), em Node, Deno, Cloudflare Workers e Hono; em
    outras linguagens, porte o guia "No SDK (envelope)" do painel (está em TypeScript). O DSN vem de variável de ambiente (nunca
    fixo no código) e fica desligado em desenvolvimento e nos testes.
 2. Se o projeto já tem uma camada de erros (interface, adapter), ponha o Sentinel atrás dela.
-3. Ligue release (versão do app) e environment (produção, staging). Desligue o envio de dados pessoais
-   (no Astro, com o @sentry/browser, sendDefaultPii: false) e não mande nome, e-mail, telefone nem corpo de
-   requisição.
+3. Ligue release (versão do app) e environment (produção, staging). Não mande nome, e-mail, telefone
+   nem corpo de requisição (o Sentinel JS já não manda cookies, IP nem corpo).
 4. Se o site tem Content-Security-Policy, libere o host do Sentinel em connect-src.
 5. Teste com um erro de propósito e me diga onde ver a issue no painel.
 ```

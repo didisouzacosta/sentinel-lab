@@ -28,8 +28,8 @@ describe('platform catalog', () => {
 		expect(code).toContain('<your DSN>');
 	});
 
-	it("recommends Sentinel's own JavaScript SDK in browsers, Node, Workers, Deno and Bun, with no Sentry SDK alternative", () => {
-		for (const id of ['browser', 'node', 'cloudflare-workers', 'deno', 'bun'] as const) {
+	it("recommends Sentinel's own JavaScript SDK in browsers, Astro, Node, Workers, Deno and Bun, with no Sentry SDK alternative", () => {
+		for (const id of ['browser', 'astro', 'node', 'cloudflare-workers', 'deno', 'bun'] as const) {
 			const guide = getPlatform(id);
 			const code = guide
 				.steps({ dsn: DSN })
@@ -42,12 +42,12 @@ describe('platform catalog', () => {
 		// Bun is not tested (D15); the others are.
 		expect(getPlatform('bun').support).toBe('protocol');
 		expect(getPlatform('bun').summary).toMatch(/not tested/i);
-		for (const id of ['browser', 'node', 'cloudflare-workers', 'deno'] as const) {
+		for (const id of ['browser', 'astro', 'node', 'cloudflare-workers', 'deno'] as const) {
 			expect(getPlatform(id).support, id).toBe('verified');
 		}
 	});
 
-	it('lists only SDKs Sentinel maintains, plus Astro until its Sentinel JS entry ships', () => {
+	it('lists only SDKs Sentinel maintains', () => {
 		expect(PLATFORMS.map((p) => p.id)).toEqual([
 			'browser',
 			'node',
@@ -63,8 +63,7 @@ describe('platform catalog', () => {
 				.steps({ dsn: DSN })
 				.some((s) => /@sentry\/|sentry-sdk|sentry\/sentry|io\.sentry:/.test(s.code)),
 		).map((p) => p.id);
-		// docs/plano-sdks-proprios.md phase 3 moves Astro to Sentinel JS.
-		expect(usesSentrySdk).toEqual(['astro']);
+		expect(usesSentrySdk).toEqual([]);
 	});
 
 	it('the No SDK reporter sends an ISO timestamp, which Sentinel keeps (D24)', () => {

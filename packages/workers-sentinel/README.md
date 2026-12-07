@@ -139,7 +139,7 @@ pnpm deploy
 
 ## SDK Configuration
 
-Sentinel speaks the Sentry ingestion protocol, and its guides cover only SDKs Sentinel maintains: [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) for iOS and [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) (`@didisouzacosta/sentinel`, npm and JSR) for browsers, Node, Deno, Cloudflare Workers and Hono. Astro still uses `@sentry/browser` until Sentinel JS ships its Astro entry. Any other client that sends a Sentry envelope keeps working, without a guide. The dashboard (**Connect → SDKs**) has every guide with your DSN filled in.
+Sentinel speaks the Sentry ingestion protocol, and its guides cover only SDKs Sentinel maintains: [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) for iOS and [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) (`@didisouzacosta/sentinel`, npm and JSR) for browsers, Astro, Node, Deno, Cloudflare Workers and Hono. Any other client that sends a Sentry envelope keeps working, without a guide. The dashboard (**Connect → SDKs**) has every guide with your DSN filled in.
 
 ### Cloudflare Workers
 
