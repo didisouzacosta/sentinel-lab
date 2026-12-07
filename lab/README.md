@@ -28,16 +28,11 @@ node _devenv/cloudflare/demo.mjs http://127.0.0.1:8787
 
 Isso cria `demo@sentinel.local` / `sentinel-demo-password` e o projeto "CLI Feedback". Pegue o DSN no painel (Settings) e troque `https://` por `http://` para uso local.
 
-## Teste de integração do guia Browser (pasta `lab/`)
-
-O guia Browser ainda usa o `@sentry/browser`; este teste sai quando ele trocar para o Sentinel JS (fase 2 de [docs/plano-sdks-proprios.md](../docs/plano-sdks-proprios.md)). Os testes com `@sentry/node` e PHP saíram na fase 1, porque o Sentinel só tem guias de SDKs próprios; os crashes nativos simulados (`native-test.mjs`) saíram junto, e a simbolização continua coberta pela suíte do Worker (`debug-files`, `reprocess`, `symbolication*`). A compatibilidade da ingestão com os SDKs do Sentry continua coberta por `test/lab-sdk-compat.test.ts`.
-
-```bash
-cd lab && npm install
-npm run build:web && npm run serve:web                               # abrir http://127.0.0.1:8788/?dsn=<DSN>
-```
+## Testes
 
 Suíte do Worker: `cd packages/workers-sentinel && npx vitest run`.
+
+Os testes de laboratório com SDKs do Sentry saíram: `@sentry/node`, PHP e os crashes nativos simulados na fase 1, e o `lab/web` (`@sentry/browser`) na fase 2, quando o guia Browser trocou para o Sentinel JS ([docs/plano-sdks-proprios.md](../docs/plano-sdks-proprios.md)). O SDK de browser se verifica no próprio repositório (testes no Chromium) e pelo envelope de contrato `test/sentinel-js-browser-contract.test.ts`. A compatibilidade da ingestão com os SDKs do Sentry continua coberta por `test/lab-sdk-compat.test.ts`, e a simbolização pela suíte do Worker (`debug-files`, `reprocess`, `symbolication*`).
 
 ## Deploy na Cloudflare
 

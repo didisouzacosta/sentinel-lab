@@ -194,7 +194,7 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 
 | Platform | Project `platform` | SDK | Status |
 |---|---|---|---|
-| Browser | `javascript` | `@sentry/browser` | ✅ tested (`lab/web`, official build) |
+| Browser | `javascript` | Sentinel JS `@didisouzacosta/sentinel/browser` | ✅ tested (Sentinel JS browser contract envelope accepted by the worker as `text/plain`; its Chromium tests; its browser example against a local Sentinel, source-mapped in the dashboard) |
 | Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+) | ✅ tested (Sentinel JS contract envelope accepted by the worker; its Node example sent to a local and the production Sentinel) |
 | Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono` | ✅ tested (Sentinel JS Worker example with Hono against a local Sentinel; the Tem Horário API's real bundle, under `wrangler dev`, reporting to the production Sentinel) |
 | Astro | `javascript-astro` | `@sentry/browser` (+ the Workers guide for server routes) | Sentry protocol, not run here yet |
@@ -203,7 +203,7 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 | iOS | `cocoa` | [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) (SPM, iOS 15+, Swift 6+) | ✅ tested (SentinelKit contract envelope accepted by the worker) — consent required by default; dSYM upload and symbolication ✅ (captured errors, verified on a real event) |
 | No SDK (envelope) | `envelope` | — (one `fetch`) | ✅ tested (`test/ingestion-envelope-dsn.test.ts`) |
 
-The catalog lists only SDKs Sentinel maintains, plus the envelope reporter. Browser and Astro still use `@sentry/browser` until Sentinel JS ships its browser and Astro entries ([plan](docs/plano-sdks-proprios.md)); React and React Native come next. Python, PHP, Android and other languages have no guide: an app already on a Sentry SDK keeps sending (ingestion accepts any client that speaks the envelope protocol), and projects with those platforms open the "No SDK" guide.
+The catalog lists only SDKs Sentinel maintains, plus the envelope reporter. Astro still uses `@sentry/browser` until Sentinel JS ships its Astro entry ([plan](docs/plano-sdks-proprios.md)); React and React Native come next. Python, PHP, Android and other languages have no guide: an app already on a Sentry SDK keeps sending (ingestion accepts any client that speaks the envelope protocol), and projects with those platforms open the "No SDK" guide.
 
 Notes that trip people up:
 
@@ -274,15 +274,18 @@ export default {
 
 `ctx.waitUntil` keeps the worker alive until the RPC completes. `captureEnvelope` takes the DSN and the envelope (`[header, [[itemHeader, payload], …]]`) and handles authentication and ingestion. For stack frames, add `stacktrace.frames` to the exception the way the "No SDK (envelope)" guide in the dashboard parses them.
 
-### JavaScript / Browser
+### Browser (Sentinel JS)
 
-```javascript
-import * as Sentry from '@sentry/browser';
+```typescript
+import { Sentinel } from '@didisouzacosta/sentinel/browser';
 
-Sentry.init({
+Sentinel.start({
   dsn: 'https://<public_key>@<your-worker>.workers.dev/<project_id>',
+  release: 'my-web@1.0.0', // the release you upload source maps for
 });
 ```
+
+Uncaught errors and unhandled rejections are captured; events still waiting when the page closes go out with `keepalive`, without cookies. Allow the Sentinel origin in your CSP (`connect-src`). Consent: pass `consent: 'required'` and call `Sentinel.grantConsent()` once the visitor agrees.
 
 ### Node.js, Deno and Cloudflare Workers (Sentinel JS)
 

@@ -28,8 +28,8 @@ describe('platform catalog', () => {
 		expect(code).toContain('<your DSN>');
 	});
 
-	it("recommends Sentinel's own JavaScript SDK on Node, Workers, Deno and Bun, with no Sentry SDK alternative", () => {
-		for (const id of ['node', 'cloudflare-workers', 'deno', 'bun'] as const) {
+	it("recommends Sentinel's own JavaScript SDK in browsers, Node, Workers, Deno and Bun, with no Sentry SDK alternative", () => {
+		for (const id of ['browser', 'node', 'cloudflare-workers', 'deno', 'bun'] as const) {
 			const guide = getPlatform(id);
 			const code = guide
 				.steps({ dsn: DSN })
@@ -39,15 +39,15 @@ describe('platform catalog', () => {
 			expect(code, id).not.toContain('@sentry/');
 			expect(guide.notes.join(' '), id).not.toMatch(/sentry/i);
 		}
-		// Bun is not tested (D15); the three others are.
+		// Bun is not tested (D15); the others are.
 		expect(getPlatform('bun').support).toBe('protocol');
 		expect(getPlatform('bun').summary).toMatch(/not tested/i);
-		for (const id of ['node', 'cloudflare-workers', 'deno'] as const) {
+		for (const id of ['browser', 'node', 'cloudflare-workers', 'deno'] as const) {
 			expect(getPlatform(id).support, id).toBe('verified');
 		}
 	});
 
-	it('lists only SDKs Sentinel maintains, plus Browser and Astro until their Sentinel JS entries ship', () => {
+	it('lists only SDKs Sentinel maintains, plus Astro until its Sentinel JS entry ships', () => {
 		expect(PLATFORMS.map((p) => p.id)).toEqual([
 			'browser',
 			'node',
@@ -63,8 +63,8 @@ describe('platform catalog', () => {
 				.steps({ dsn: DSN })
 				.some((s) => /@sentry\/|sentry-sdk|sentry\/sentry|io\.sentry:/.test(s.code)),
 		).map((p) => p.id);
-		// docs/plano-sdks-proprios.md phases 2 and 3 move these to Sentinel JS.
-		expect(usesSentrySdk).toEqual(['browser', 'astro']);
+		// docs/plano-sdks-proprios.md phase 3 moves Astro to Sentinel JS.
+		expect(usesSentrySdk).toEqual(['astro']);
 	});
 
 	it('the No SDK reporter sends an ISO timestamp, which Sentinel keeps (D24)', () => {
@@ -84,7 +84,7 @@ describe('platform catalog', () => {
 
 	it('browser-side guides tell you to open the CSP for the ingest origin', () => {
 		expect(ingestOrigin(DSN)).toBe('https://sentinel.example.com');
-		for (const id of ['astro', 'envelope'] as const) {
+		for (const id of ['browser', 'astro', 'envelope'] as const) {
 			const code = getPlatform(id)
 				.steps({ dsn: DSN })
 				.map((s) => s.code)

@@ -44,4 +44,3 @@ _devenv/cloudflare/.state/
 # Lab
 .wrangler-state/
 lab/node_modules/
-lab/web/public/app.min.js*
