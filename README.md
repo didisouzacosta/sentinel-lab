@@ -197,13 +197,13 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 | Browser | `javascript` | Sentinel JS `@didisouzacosta/sentinel/browser` | ✅ tested (Sentinel JS browser contract envelope accepted by the worker as `text/plain`; its Chromium tests; its browser example against a local Sentinel, source-mapped in the dashboard) |
 | Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+) | ✅ tested (Sentinel JS contract envelope accepted by the worker; its Node example sent to a local and the production Sentinel) |
 | Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono` | ✅ tested (Sentinel JS Worker example with Hono against a local Sentinel; the Tem Horário API's real bundle, under `wrangler dev`, reporting to the production Sentinel) |
-| Astro | `javascript-astro` | `@sentry/browser` (+ the Workers guide for server routes) | Sentry protocol, not run here yet |
+| Astro | `javascript-astro` | Sentinel JS `/astro` (integration for pages, middleware for server routes) | ✅ tested (Sentinel JS Astro example: browser, page, streaming-component and endpoint errors in Chromium on the Node adapter, and on the Cloudflare adapter under workerd) |
 | Deno | `deno` | Sentinel JS `jsr:@didisouzacosta/sentinel/deno` (Deno 2+, `--allow-net` only) | ✅ tested (Sentinel JS Deno example sent to a local and the production Sentinel) |
 | Bun | `bun` | Sentinel JS `/node` | Not tested on Bun yet |
 | iOS | `cocoa` | [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) (SPM, iOS 15+, Swift 6+) | ✅ tested (SentinelKit contract envelope accepted by the worker) — consent required by default; dSYM upload and symbolication ✅ (captured errors, verified on a real event) |
 | No SDK (envelope) | `envelope` | — (one `fetch`) | ✅ tested (`test/ingestion-envelope-dsn.test.ts`) |
 
-The catalog lists only SDKs Sentinel maintains, plus the envelope reporter. Astro still uses `@sentry/browser` until Sentinel JS ships its Astro entry ([plan](docs/plano-sdks-proprios.md)); React and React Native come next. Python, PHP, Android and other languages have no guide: an app already on a Sentry SDK keeps sending (ingestion accepts any client that speaks the envelope protocol), and projects with those platforms open the "No SDK" guide.
+The catalog lists only SDKs Sentinel maintains, plus the envelope reporter ([plan](docs/plano-sdks-proprios.md)); React and React Native come next. Python, PHP, Android and other languages have no guide: an app already on a Sentry SDK keeps sending (ingestion accepts any client that speaks the envelope protocol), and projects with those platforms open the "No SDK" guide.
 
 Notes that trip people up:
 
@@ -211,6 +211,7 @@ Notes that trip people up:
 - **A Deno codebase deployed to Cloudflare** runs on Workers, not Deno: use the Workers guide.
 - **The "No SDK" envelope** sends `timestamp` as an ISO string: Sentinel replaces a numeric (epoch) timestamp with the time it received the event.
 - **Browser and Astro** need the Sentinel origin in the page's CSP `connect-src`.
+- **Astro server routes** need Sentinel JS's `sentinelMiddleware`, first in the chain: it also catches what a component throws while the page streams, which Astro only logs.
 - **The DSN is public by design**: it can only send events, so it may ship in browser bundles. API tokens (`wst_…`) are the secrets.
 
 ### Cloudflare Workers (Service Binding with RPC)
