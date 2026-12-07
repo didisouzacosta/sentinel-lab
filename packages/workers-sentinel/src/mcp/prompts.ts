@@ -38,7 +38,7 @@ export const PROMPTS: Prompt[] = [
 				'1. Call whoami to see what this token allows (creating projects needs the "projects" scope).',
 				"2. Work out the app's platform from the code (package.json, wrangler config, deno.json, Package.swift, build.gradle…)" +
 					(platform ? ` — the user said: ${platform}.` : '.') +
-					' Match it to an id from list_platforms. A Deno or Hono codebase deployed to Cloudflare runs on Workers. Prefer the "envelope" (no SDK) guide if the app already reports errors through its own small reporter.',
+					' Match it to an id from list_platforms. A Deno or Hono codebase deployed to Cloudflare runs on Workers. Prefer the "envelope" (no SDK) guide if the app already reports errors through its own small reporter. Python, PHP, Android, Go and other languages have no Sentinel SDK: tell the user, and either port the envelope guide (one POST of three JSON lines) or keep the Sentry SDK the app already uses, pointed at the Sentinel DSN.',
 				`3. Look for an existing project with list_projects${project_name ? ` (the user mentioned "${project_name}")` : ''}. If none fits and whoami allows it, ask the user, then create_project.`,
 				'4. Call get_setup_guide and apply its steps to the code. Put the DSN where the app keeps configuration (an env var or secret on servers; it is public, so a browser bundle may embed it). Keep personal data out of events.',
 				'5. Ask before running anything that deploys or changes secrets. Then call send_test_event and, if possible, trigger a real error and find it with list_issues.',

@@ -1,6 +1,6 @@
 # Sentinel na Cloudflare
 
-Rastreador de erros compatível com o Sentry (os SDKs do Sentry funcionam trocando só o DSN), rodando
+Rastreador de erros que fala o protocolo do Sentry, com SDKs próprios (iOS e JavaScript), rodando
 inteiro na sua conta da Cloudflare: um Worker, Durable Objects com SQLite, R2 e uma fila. Sem servidor
 para cuidar.
 
@@ -29,7 +29,7 @@ integrações com Slack e Kaneo, anexos e arquivos de depuração (dSYM e ProGua
 ```mermaid
 flowchart LR
     subgraph Origem
-        SDK[SDKs do Sentry<br/>web, back, iOS, Android]
+        SDK[SDKs do Sentinel<br/>web, back, iOS]
         CLI[sentry-cli<br/>dSYM e mapeamentos]
         IA[Agente de IA<br/>MCP]
         P[Você no painel]
@@ -167,7 +167,14 @@ dos apps e dos servidores, que não rodam o desafio em JavaScript.
 
 ## Ligar um app ou site
 
-Crie o projeto no painel (ou pelo MCP) e use o DSN em qualquer SDK do Sentry:
+Crie o projeto no painel (ou pelo MCP) e use o DSN num SDK do Sentinel. A tela *Connect → SDKs* do painel tem o
+passo a passo de cada plataforma, com o DSN preenchido, e o comando do MCP.
+
+- **Back (Node, Deno, Cloudflare Workers, Hono):** o [Sentinel JS](https://github.com/didisouzacosta/sentinel-js)
+  (`@didisouzacosta/sentinel`, no npm e no JSR), sem dependências.
+- **iOS:** o [`sentinel-ios`](https://github.com/didisouzacosta/sentinel-ios) (Swift, SPM). Para ver os
+  crashes com nome de função, mande os dSYMs com o `sentry-cli`, a API ou o MCP.
+- **Site (browser, Astro):** por enquanto o `@sentry/browser`, até o Sentinel JS ganhar a entrada de browser:
 
 ```js
 import * as Sentry from '@sentry/browser';
@@ -175,11 +182,9 @@ import * as Sentry from '@sentry/browser';
 Sentry.init({ dsn: 'https://CHAVE@sentinel.suaempresa.com.br/PROJETO' });
 ```
 
-- **iOS:** o SDK [`sentinel-ios`](https://github.com/didisouzacosta/sentinel-ios) (Swift, SPM) ou o
-  `sentry-cocoa`. Para ver os crashes com nome de função, mande os dSYMs com o `sentry-cli`.
-- **Android:** o `sentry-android` com o DSN; mande o `mapping.txt` do R8 com o `sentry-cli`.
-- **Back (Node, Deno, Workers, Python, Go…):** o SDK do Sentry da linguagem, com o DSN.
-- A tela *Setup* do painel tem o passo a passo de cada plataforma e o comando do MCP.
+- **Outras linguagens (Python, PHP, Go…) e Android:** não há SDK do Sentinel ainda. O guia "No SDK
+  (envelope)" do painel mostra, em TypeScript, o envio sem dependências (um POST de três linhas JSON),
+  para portar para a linguagem. Um app que já usa o SDK do Sentry da linguagem continua enviando.
 
 ## Prompts para a IA
 
@@ -213,20 +218,23 @@ Regras:
 
 ```text
 Quero mandar os erros deste projeto para o meu Sentinel, em https://<sentinel.suaempresa.com.br>.
-O Sentinel fala o protocolo do Sentry: use o SDK oficial do Sentry da linguagem com o DSN
-<https://CHAVE@sentinel.suaempresa.com.br/PROJETO> (painel → Setup).
+O DSN é <https://CHAVE@sentinel.suaempresa.com.br/PROJETO> (painel → Connect → SDKs, que tem o guia de cada
+plataforma).
 
 Faça:
-1. Descubra a linguagem e o framework e instale o SDK do Sentry certo, com o DSN vindo de variável de
-   ambiente (nunca fixo no código) e desligado em desenvolvimento e nos testes.
+1. Descubra a linguagem e o framework e use o SDK do Sentinel: o Sentinel JS (@didisouzacosta/sentinel)
+   em Node, Deno, Cloudflare Workers e Hono; no browser e no Astro, por enquanto, o @sentry/browser; em
+   outras linguagens, porte o guia "No SDK (envelope)" do painel (está em TypeScript). O DSN vem de variável de ambiente (nunca
+   fixo no código) e fica desligado em desenvolvimento e nos testes.
 2. Se o projeto já tem uma camada de erros (interface, adapter), ponha o Sentinel atrás dela.
 3. Ligue release (versão do app) e environment (produção, staging). Desligue o envio de dados pessoais
-   (sendDefaultPii: false) e não mande nome, e-mail, telefone nem corpo de requisição.
+   (no @sentry/browser, sendDefaultPii: false) e não mande nome, e-mail, telefone nem corpo de
+   requisição.
 4. Se o site tem Content-Security-Policy, libere o host do Sentinel em connect-src.
 5. Teste com um erro de propósito e me diga onde ver a issue no painel.
 ```
 
-### 3. Ligar um app (iOS ou Android)
+### 3. Ligar um app iOS
 
 ```text
 Quero mandar os crashes deste app para o meu Sentinel, em https://<sentinel.suaempresa.com.br>, com o
@@ -234,14 +242,12 @@ DSN <https://CHAVE@sentinel.suaempresa.com.br/PROJETO>. Leia o README de
 https://github.com/didisouzacosta/sentinel-lab/tree/main/template ("Ligar um app ou site").
 
 Faça:
-1. iOS: use o SDK sentinel-ios (SPM, https://github.com/didisouzacosta/sentinel-ios) ou o sentry-cocoa.
-   Android: o sentry-android. DSN por configuração de build, desligado em debug.
+1. Use o SDK sentinel-ios (SPM, https://github.com/didisouzacosta/sentinel-ios). DSN por configuração
+   de build, desligado em debug.
 2. Ligue release (versão + build) e environment.
-3. Configure o envio dos símbolos no build de release: dSYMs (iOS) ou mapping.txt do R8 (Android) com
-   o sentry-cli apontando para o Sentinel (URL do Sentinel e um token de API com acesso Projects),
-   sem o token no repositório.
-4. Não mande dado pessoal. Me diga o que declarar nas lojas (App Store: "Dados de diagnóstico";
-   Google Play: segurança dos dados).
+3. Configure o envio dos dSYMs no build de release com o sentry-cli apontando para o Sentinel (URL do
+   Sentinel e um token de API com acesso Projects), sem o token no repositório.
+4. Não mande dado pessoal. Me diga o que declarar na App Store ("Dados de diagnóstico").
 5. Teste num simulador com um crash de propósito e me diga onde conferir.
 ```
 

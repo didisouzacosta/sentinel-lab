@@ -25,14 +25,14 @@
 
 > **⚠️ Disclaimer:** This is a toy project and a very poor imitation of Sentry. It doesn't even represent 0.1% of all Sentry features. This should not be taken seriously or used in any production environment where you actually care about error tracking. Please use the real [Sentry](https://sentry.io) for production workloads.
 
-Workers Sentinel is a lightweight, self-hosted error tracking and monitoring solution that runs entirely on your Cloudflare account. It accepts events using the Sentry SDK wire format, allowing you to use existing Sentry SDKs by simply changing the DSN endpoint. All your error data is stored securely in SQLite-backed Durable Objects, giving you full control over your information.
+Workers Sentinel is a lightweight, self-hosted error tracking and monitoring solution that runs entirely on your Cloudflare account. It accepts events in the Sentry SDK wire format: Sentinel's own SDKs (SentinelKit for iOS, Sentinel JS for Node, Deno and Cloudflare Workers) send them, and an app already on a Sentry SDK keeps working by changing only the DSN. All your error data is stored securely in SQLite-backed Durable Objects, giving you full control over your information.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/didisouzacosta/sentinel-lab/tree/main/template)
 
 > **Instalar na sua conta (este fork):** o botão acima instala o Sentinel **deste fork** (painel novo,
 > MCP, Slack, Kaneo, arquivos de depuração), não o pacote original. Guia completo em português, com a
 > arquitetura, os passos obrigatórios depois do deploy, a segurança e prompts para IA (instalar, ligar
-> um site, um app iOS/Android e o MCP): [template/README.md](template/README.md).
+> um site, um app iOS e o MCP): [template/README.md](template/README.md).
 
 ## Table of Contents
 
@@ -73,9 +73,9 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 - Serverless architecture scales automatically
 
 **🔌 SDK Compatible**
-- Works with existing Sentry SDKs
+- Sentinel's own SDKs, or any client that speaks the Sentry envelope
 - Just change your DSN endpoint
-- Supports JavaScript, Python, Go, and more
+- Any other client that speaks the Sentry envelope keeps sending
 
 **🎨 Modern Dashboard**
 - Project overview with error trend charts and key metrics
@@ -90,7 +90,7 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 
 ## Key Features
 
-- **🔌 Sentry SDK Compatible**: Use existing Sentry SDKs by changing only the DSN endpoint
+- **🔌 Sentry Protocol Compatible**: Sentinel's own SDKs speak the Sentry envelope; apps already on a Sentry SDK keep working by changing only the DSN
 - **🔒 Secure & Private**: Self-hosted on your Cloudflare account with no third-party data access
 - **🔐 Smart Authentication**: Automatic first-user admin setup with session-based auth
 - **🔑 Passkeys (WebAuthn)**: Register named passkeys and sign in usernameless with a fingerprint, face, or security key — no password needed; managed from the account Settings page
@@ -182,7 +182,7 @@ The supervisor (in `_devenv/cloudflare/`) is loopback-only, persists Durable Obj
    (without `SETUP_TOKEN`, a custom domain or local install keeps the open first-user bootstrap; `*.workers.dev` refuses it)
 3. **Sign in, add a passkey** (Settings) and sign in again with it to unlock Administration
 4. **Create your first project** - you'll receive a DSN
-5. **Configure an SDK** with the DSN: Sentinel's own for iOS ([SentinelKit](https://github.com/didisouzacosta/sentinel-ios)) and for Node, Deno and Cloudflare Workers ([Sentinel JS](https://github.com/didisouzacosta/sentinel-js)), or any Sentry SDK
+5. **Configure an SDK** with the DSN: Sentinel's own for iOS ([SentinelKit](https://github.com/didisouzacosta/sentinel-ios)) and for Node, Deno and Cloudflare Workers ([Sentinel JS](https://github.com/didisouzacosta/sentinel-js)), or the dependency-free envelope reporter from the "No SDK" guide
 
 ## SDK Configuration
 
@@ -195,21 +195,19 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 | Platform | Project `platform` | SDK | Status |
 |---|---|---|---|
 | Browser | `javascript` | `@sentry/browser` | ✅ tested (`lab/web`, official build) |
-| Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+); `@sentry/node` also works | ✅ tested (Sentinel JS contract envelope accepted by the worker; its Node example sent to a local and the production Sentinel; `@sentry/node` in `lab/node-test.mjs`) |
-| Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono`; `@sentry/cloudflare` also works | ✅ tested (Sentinel JS Worker example with Hono against a local Sentinel; the Tem Horário API's real bundle, under `wrangler dev`, reporting to the production Sentinel) |
+| Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+) | ✅ tested (Sentinel JS contract envelope accepted by the worker; its Node example sent to a local and the production Sentinel) |
+| Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono` | ✅ tested (Sentinel JS Worker example with Hono against a local Sentinel; the Tem Horário API's real bundle, under `wrangler dev`, reporting to the production Sentinel) |
 | Astro | `javascript-astro` | `@sentry/browser` (+ the Workers guide for server routes) | Sentry protocol, not run here yet |
-| Deno | `deno` | Sentinel JS `jsr:@didisouzacosta/sentinel/deno` (Deno 2+, `--allow-net` only); `npm:@sentry/deno` also works | ✅ tested (Sentinel JS Deno example sent to a local and the production Sentinel) |
-| Bun | `bun` | Sentinel JS `/node`; `@sentry/bun` also works | Not tested on Bun yet |
-| Python | `python` | `sentry-sdk` | Sentry protocol, not run here yet |
-| PHP | `php` | `sentry/sentry` | ✅ tested (`lab/php`, `^4`) |
+| Deno | `deno` | Sentinel JS `jsr:@didisouzacosta/sentinel/deno` (Deno 2+, `--allow-net` only) | ✅ tested (Sentinel JS Deno example sent to a local and the production Sentinel) |
+| Bun | `bun` | Sentinel JS `/node` | Not tested on Bun yet |
 | iOS | `cocoa` | [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) (SPM, iOS 15+, Swift 6+) | ✅ tested (SentinelKit contract envelope accepted by the worker) — consent required by default; dSYM upload and symbolication ✅ (captured errors, verified on a real event) |
-| Android | `android` | `io.sentry:sentry-android` | ✅ tested (`lab/native-test.mjs`) — mapping upload and deobfuscation ✅ |
 | No SDK (envelope) | `envelope` | — (one `fetch`) | ✅ tested (`test/ingestion-envelope-dsn.test.ts`) |
-| Other (Go, Ruby, .NET, Rust…) | `other` | that language's Sentry SDK | Sentry protocol, not run here yet |
+
+The catalog lists only SDKs Sentinel maintains, plus the envelope reporter. Browser and Astro still use `@sentry/browser` until Sentinel JS ships its browser and Astro entries ([plan](docs/plano-sdks-proprios.md)); React and React Native come next. Python, PHP, Android and other languages have no guide: an app already on a Sentry SDK keeps sending (ingestion accepts any client that speaks the envelope protocol), and projects with those platforms open the "No SDK" guide.
 
 Notes that trip people up:
 
-- **Hono on Workers** handles errors in `app.onError`, so a Worker wrapper never sees them: add Sentinel JS's `sentinel()` middleware (or call `Sentry.captureException(err)` there with the Sentry SDK).
+- **Hono on Workers** handles errors in `app.onError`, so a Worker wrapper never sees them: add Sentinel JS's `sentinel()` middleware.
 - **A Deno codebase deployed to Cloudflare** runs on Workers, not Deno: use the Workers guide.
 - **The "No SDK" envelope** sends `timestamp` as an ISO string: Sentinel replaces a numeric (epoch) timestamp with the time it received the event.
 - **Browser and Astro** need the Sentinel origin in the page's CSP `connect-src`.
@@ -219,50 +217,62 @@ Notes that trip people up:
 
 For Cloudflare Workers, you can use [service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) with RPC for optimal performance. This routes requests internally within Cloudflare's network, avoiding external HTTP roundtrips and reducing latency.
 
+Sentinel JS sends over HTTP, so this path skips the SDK: the worker builds the event and hands it to Sentinel's `SentinelRpc` entrypoint.
+
 **Step 1:** Add a service binding to your worker's `wrangler.jsonc`:
 
 ```jsonc
 {
   "name": "my-worker",
   "main": "src/index.ts",
-  "compatibility_flags": ["nodejs_als"],
   "services": [
     { "binding": "SENTINEL", "service": "workers-sentinel", "entrypoint": "SentinelRpc" }
   ]
 }
 ```
 
-**Step 2:** Initialize Sentry with the RPC transport (shown with `@sentry/cloudflare`):
+**Step 2:** Send errors through the binding:
 
 ```typescript
-import * as Sentry from '@sentry/cloudflare';
-import { waitUntil } from 'cloudflare:workers';
+type Env = {
+  SENTINEL_DSN: string;
+  SENTINEL: {
+    captureEnvelope(
+      dsn: string,
+      envelope: [Record<string, unknown>, Array<[Record<string, unknown>, unknown]>],
+    ): Promise<{ status: number; eventId?: string }>;
+  };
+};
 
-const DSN = 'https://<public_key>@<your-worker>.workers.dev/<project_id>';
+function reportError(env: Env, error: unknown) {
+  const err = error instanceof Error ? error : new Error(String(error));
+  const eventId = crypto.randomUUID().replaceAll('-', '');
+  const now = new Date().toISOString();
+  return env.SENTINEL.captureEnvelope(env.SENTINEL_DSN, [
+    { event_id: eventId, sent_at: now },
+    [[{ type: 'event' }, {
+      event_id: eventId,
+      timestamp: now,
+      platform: 'javascript',
+      level: 'error',
+      exception: { values: [{ type: err.name, value: err.message }] },
+    }]],
+  ]);
+}
 
-export default Sentry.withSentry(
-  (env: Env) => ({
-    dsn: DSN,
-    transport: () => ({
-      send: async (envelope) => {
-        const rpcPromise = env.SENTINEL.captureEnvelope(DSN, envelope);
-        waitUntil(rpcPromise);
-        const result = await rpcPromise;
-        return { statusCode: result.status };
-      },
-      flush: async () => true,
-    }),
-  }),
-  {
-    async fetch(request, env, ctx) {
-      // Your worker code here
-      return new Response('Hello!');
-    },
-  }
-);
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    try {
+      return new Response('Hello!'); // your worker code
+    } catch (error) {
+      ctx.waitUntil(reportError(env, error).catch(() => {}));
+      return new Response('Internal error', { status: 500 });
+    }
+  },
+};
 ```
 
-The `waitUntil` call ensures the RPC completes even after the HTTP response returns. The `captureEnvelope` method takes the DSN and envelope, handling authentication and ingestion internally.
+`ctx.waitUntil` keeps the worker alive until the RPC completes. `captureEnvelope` takes the DSN and the envelope (`[header, [[itemHeader, payload], …]]`) and handles authentication and ingestion. For stack frames, add `stacktrace.frames` to the exception the way the "No SDK (envelope)" guide in the dashboard parses them.
 
 ### JavaScript / Browser
 
@@ -310,36 +320,6 @@ app.use('*', sentinel()); // captures what Hono's onError sees, with route, meth
 export default withSentinel((env: Env) => ({ dsn: env.SENTINEL_DSN }), app);
 
 // Elsewhere in the Worker: Sentinel.capture(error, { request });
-```
-
-The Sentry SDKs work too, with the same DSN:
-
-```javascript
-const Sentry = require('@sentry/node');
-
-Sentry.init({
-  dsn: 'https://<public_key>@<your-worker>.workers.dev/<project_id>',
-});
-```
-
-### Python
-
-```python
-import sentry_sdk
-
-sentry_sdk.init(
-    dsn="https://<public_key>@<your-worker>.workers.dev/<project_id>",
-)
-```
-
-### Go
-
-```go
-import "github.com/getsentry/sentry-go"
-
-sentry.Init(sentry.ClientOptions{
-    Dsn: "https://<public_key>@<your-worker>.workers.dev/<project_id>",
-})
 ```
 
 The DSN is displayed when you create a project in the dashboard, or you can find it in the project settings.
@@ -601,6 +581,8 @@ The upload token is in the environment variable SENTINEL_AUTH_TOKEN (an API toke
 ```
 
 ### Android: R8/ProGuard mapping
+
+> Sentinel has no Android guide today: Android comes back with an SDK of its own. Mapping upload and deobfuscation stay in place and tested, for that SDK.
 
 A mapping is matched by a UUID the app itself reports. The [Sentry Android Gradle plugin](https://docs.sentry.io/platforms/android/configuration/gradle/) generates it, embeds it in the APK/AAB and uploads `mapping.txt` with it over the sentry-cli protocol Sentinel speaks (the plugin itself has not been run against Sentinel yet; the protocol has, with sentry-cli):
 

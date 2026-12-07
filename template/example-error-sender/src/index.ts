@@ -1,38 +1,20 @@
-import * as Sentry from "@sentry/cloudflare";
-import { waitUntil } from "cloudflare:workers";
+import { withSentinel } from "@didisouzacosta/sentinel/cloudflare";
 
-// Replace with your DSN from Sentinel dashboard
-const DSN = "https://6dd636abda6cc82f71ae6d6187dbb612@workers-sentinel.massadas.workers.dev/6e322150-2c88-416d-a5b9-bf78403dbbc4";
-
+// The DSN comes from a secret: npx wrangler secret put SENTINEL_DSN
+// (copy it from the project's page in the Sentinel dashboard).
 export type Env = {
-    SENTINEL: {
-        captureEnvelope(
-            dsn: string,
-            envelope: unknown,
-        ): Promise<{ status: number; eventId?: string }>;
-    };
+	SENTINEL_DSN: string;
 };
 
-export default Sentry.withSentry(
-    (env: Env) => ({
-        dsn: DSN,
-        transport: () => ({
-            send: async (envelope) => {
-                const rpcPromise = env.SENTINEL.captureEnvelope(DSN, envelope);
-                waitUntil(rpcPromise);
-                const result = await rpcPromise;
-                return { statusCode: result.status };
-            },
-            flush: async () => true,
-        }),
-    }),
-    {
-        async fetch(request, env, ctx) {
-            // Randomly throw an error to test Sentry integration
-            if (Math.random() < 0.5) {
-                throw new Error("Oops! Random failure occurred");
-            }
-            return new Response("Hello World!");
-        },
-    }
+export default withSentinel(
+	(env: Env) => ({ dsn: env.SENTINEL_DSN, release: "test-error-worker@0.0.0" }),
+	{
+		async fetch(): Promise<Response> {
+			// Randomly throw an error to test the Sentinel integration
+			if (Math.random() < 0.5) {
+				throw new Error("Oops! Random failure occurred");
+			}
+			return new Response("Hello World!");
+		},
+	},
 );

@@ -6,9 +6,11 @@
  * compiled by both the worker and the dashboard (DOM lib, no Workers types).
  *
  * Sentinel speaks the Sentry ingestion protocol, so every entry is "an SDK
- * (Sentinel's own where one exists, otherwise a Sentry SDK or a hand-built
- * envelope) pointed at the Sentinel DSN". What differs per platform is the
- * package, where init goes, and the caveats.
+ * pointed at the Sentinel DSN". The catalog lists only SDKs Sentinel
+ * maintains (Sentinel JS, SentinelKit) plus a hand-built envelope; the
+ * Browser and Astro guides still use @sentry/browser until Sentinel JS ships
+ * its browser entry (docs/plano-sdks-proprios.md). Apps on any other Sentry
+ * SDK keep sending (ingestion accepts every client), but have no guide.
  */
 
 export type PlatformId =
@@ -18,12 +20,8 @@ export type PlatformId =
 	| 'astro'
 	| 'deno'
 	| 'bun'
-	| 'python'
-	| 'php'
 	| 'ios'
-	| 'android'
-	| 'envelope'
-	| 'other';
+	| 'envelope';
 
 export interface SetupStep {
 	title: string;
@@ -96,9 +94,6 @@ const SENTINEL_JS_PACKAGE = '@didisouzacosta/sentinel';
 const SENTINEL_JS_URL = 'https://github.com/didisouzacosta/sentinel-js';
 const SENTINEL_JS_PRIVACY =
 	'Private by default: no request body or IP, request headers from an allowlist, secret query values masked, the user only by id.';
-
-// Latest on Maven Central when this was written; Gradle needs an explicit version.
-const ANDROID_SDK_VERSION = '8.65.1';
 
 /**
  * A hand-built envelope over fetch: no SDK, ~30 lines, runs unchanged on
@@ -180,13 +175,13 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		projectPlatform: 'node',
 		support: 'verified',
 		verifiedBy:
-			'Sentinel JS contract envelope (test/fixtures/sentinel-js-handled-error.envelope) accepted by the worker, and its examples/node sent to a local and the production Sentinel; @sentry/node in lab/node-test.mjs',
+			'Sentinel JS contract envelope (test/fixtures/sentinel-js-handled-error.envelope) accepted by the worker, and its examples/node sent to a local and the production Sentinel',
 		browser: false,
 		notes: [
 			'ESM only: import it (CommonJS on Node 22.12+ can also require() it).',
 			'Uncaught exceptions and unhandled rejections are captured; the process still exits as Node does, after up to 2 s spent sending. beforeExit and SIGTERM send what is waiting.',
 			SENTINEL_JS_PRIVACY,
-			`Prefer the Sentry SDK? @sentry/node also works: npm install @sentry/node, then Sentry.init({ dsn }). Docs: ${SENTINEL_JS_URL}`,
+			`Docs: ${SENTINEL_JS_URL}`,
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
 			{
@@ -221,8 +216,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			'Hono catches handler errors in app.onError, so withSentinel never sees them: the sentinel() middleware captures them, with route, method and request_id tags.',
 			'Frames point into your bundle (index.js:120, with the real function names) until Sentinel resolves source maps for Workers.',
 			SENTINEL_JS_PRIVACY,
-			'Same Cloudflare account as Sentinel? A service binding to its SentinelRpc entrypoint skips the public HTTP hop (see the README, "Service Binding with RPC").',
-			'Prefer the Sentry SDK? @sentry/cloudflare also works (it needs the nodejs_als flag). Or the "No SDK (envelope)" guide: ~30 lines, no dependencies.',
+			'Same Cloudflare account as Sentinel? A service binding to its SentinelRpc entrypoint skips the public HTTP hop, without the SDK (see the README, "Service Binding with RPC").',
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
 			{
@@ -289,7 +283,6 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			'A Deno project deployed to Cloudflare Workers runs on Workers, not Deno: use that guide.',
 			'Uncaught errors and unhandled rejections are captured, then Deno exits as it would. Errors inside Deno.serve handlers are yours to capture, as below.',
 			SENTINEL_JS_PRIVACY,
-			'Prefer the Sentry SDK? npm:@sentry/deno also works.',
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
 			{ title: 'Add the SDK', language: 'Terminal', code: `deno add jsr:${SENTINEL_JS_PACKAGE}` },
@@ -315,7 +308,6 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		browser: false,
 		notes: [
 			'Not tested on Bun yet: the Node entry uses only Node APIs that Bun implements (process events, os).',
-			'Prefer the Sentry SDK? @sentry/bun also works.',
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
 			{ title: 'Install the SDK', language: 'Terminal', code: `bun add ${SENTINEL_JS_PACKAGE}` },
@@ -323,41 +315,6 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 				title: 'Start it once at startup',
 				language: 'index.ts',
 				code: `import { Sentinel } from "${SENTINEL_JS_PACKAGE}/node";\n\nSentinel.start({ dsn: "${dsn}" });\n\n// In your catch blocks:\nSentinel.capture(error);`,
-			},
-		],
-	},
-	{
-		id: 'python',
-		name: 'Python',
-		summary: 'Python apps (Django, Flask, FastAPI…) with sentry-sdk.',
-		projectPlatform: 'python',
-		support: 'protocol',
-		browser: false,
-		notes: [],
-		steps: ({ dsn = DSN_PLACEHOLDER }) => [
-			{ title: 'Install the SDK', language: 'Terminal', code: 'pip install --upgrade sentry-sdk' },
-			{
-				title: 'Initialize it at startup',
-				language: 'main.py',
-				code: `import sentry_sdk\n\nsentry_sdk.init(dsn="${dsn}")`,
-			},
-		],
-	},
-	{
-		id: 'php',
-		name: 'PHP',
-		summary: 'PHP apps (Laravel, Symfony, plain PHP) with sentry/sentry.',
-		projectPlatform: 'php',
-		support: 'verified',
-		verifiedBy: 'lab/php (sentry/sentry ^4)',
-		browser: false,
-		notes: [],
-		steps: ({ dsn = DSN_PLACEHOLDER }) => [
-			{ title: 'Install the SDK', language: 'Terminal', code: 'composer require sentry/sentry' },
-			{
-				title: 'Initialize it at bootstrap',
-				language: 'index.php',
-				code: `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\n\\Sentry\\init(['dsn' => '${dsn}']);`,
 			},
 		],
 	},
@@ -418,38 +375,6 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		],
 	},
 	{
-		id: 'android',
-		name: 'Android',
-		summary: 'Android apps with sentry-android.',
-		projectPlatform: 'android',
-		support: 'verified',
-		verifiedBy: 'lab/native-test.mjs (simulated crashes)',
-		browser: false,
-		notes: [
-			'Upload your R8/ProGuard mappings (Gradle plugin, dashboard, sentry-cli, API or MCP) and crashes are deobfuscated: real class, method and exception names. Crashes that arrived before the upload are reprocessed automatically; until then the issue shows a "Mapping missing" tag.',
-		],
-		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
-			{
-				title: 'Add the SDK to your app module',
-				language: 'app/build.gradle.kts',
-				code: `dependencies {\n  implementation("io.sentry:sentry-android:${ANDROID_SDK_VERSION}")\n}`,
-			},
-			{
-				title: 'Set the DSN in the manifest',
-				description: 'The SDK starts on its own when the app launches.',
-				language: 'AndroidManifest.xml',
-				code: `<application>\n  <meta-data\n    android:name="io.sentry.dsn"\n    android:value="${dsn}" />\n</application>`,
-			},
-			{
-				title: 'Upload the R8 mapping with each release build',
-				description:
-					'The Sentry Gradle plugin embeds the mapping UUID in the app and uploads mapping.txt over the sentry-cli protocol Sentinel speaks (the plugin itself has not been run against Sentinel yet). SENTINEL_AUTH_TOKEN is an API token with the "write" scope.',
-				language: 'app/build.gradle.kts',
-				code: `plugins {\n  id("io.sentry.android.gradle") version "<latest>"\n}\n\nsentry {\n  url.set("${ingestOrigin(dsn)}")\n  org.set("sentinel")\n  projectName.set("${project}")\n  authToken.set(System.getenv("SENTINEL_AUTH_TOKEN"))\n  autoUploadProguardMapping.set(true)\n  telemetry.set(false)\n}`,
-			},
-		],
-	},
-	{
 		id: 'envelope',
 		name: 'No SDK (envelope)',
 		summary:
@@ -461,6 +386,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		notes: [
 			'Captures what you pass to reportError: wire it into your error handler (Hono app.onError, window "error"/"unhandledrejection", etc.).',
 			'No breadcrumbs, sessions or automatic context — add tags/extra yourself. Never put personal data in them.',
+			'Other languages (Python, PHP, Go, Android…) have no Sentinel SDK: port this reporter, which is one POST of three JSON lines, or keep the Sentry SDK the app already uses (Sentinel still accepts its events).',
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
 			{
@@ -479,26 +405,6 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 				title: 'In a browser, allow the Sentinel origin in your CSP',
 				language: 'Content-Security-Policy',
 				code: `connect-src 'self' ${ingestOrigin(dsn)}`,
-			},
-		],
-	},
-	{
-		id: 'other',
-		name: 'Other',
-		summary: 'Any other Sentry SDK (Go, Ruby, .NET, Rust, Java…): point it at the Sentinel DSN.',
-		projectPlatform: 'other',
-		support: 'protocol',
-		browser: false,
-		notes: [
-			'Not supported: sentry-cli uploads, performance/tracing, replays and profiles (dropped on ingest).',
-		],
-		steps: ({ dsn = DSN_PLACEHOLDER }) => [
-			{
-				title: 'Use any Sentry SDK',
-				description:
-					'Sentinel speaks the Sentry envelope protocol. Point the SDK of your language at this DSN.',
-				language: 'DSN',
-				code: dsn,
 			},
 		],
 	},
@@ -521,7 +427,9 @@ export function getPlatform(id: PlatformId): PlatformGuide {
 /**
  * Best guide for a project's stored `platform` value: an exact catalog
  * match first, then the Sentry-style slugs older projects carry
- * (`javascript-react`, `node-express`, `cocoa`, `apple-ios`…).
+ * (`javascript-react`, `node-express`, `cocoa`, `apple-ios`…). Platforms
+ * without a Sentinel SDK (Python, PHP, Android, Go…), including the ones
+ * the catalog used to list, fall back to the "No SDK (envelope)" guide.
  */
 export function platformForProject(platform?: string | null): PlatformId {
 	if (!platform) return 'browser';
@@ -533,11 +441,7 @@ export function platformForProject(platform?: string | null): PlatformId {
 	if (p.includes('deno')) return 'deno';
 	if (p.includes('bun')) return 'bun';
 	if (p.includes('node')) return 'node';
-	if (p.includes('python')) return 'python';
-	if (p.includes('php')) return 'php';
-	// before the Android check: "javascript" contains "java"
 	if (p.startsWith('javascript')) return 'browser';
 	if (/cocoa|apple|ios|swift/.test(p)) return 'ios';
-	if (/android|java|kotlin/.test(p)) return 'android';
-	return 'other';
+	return 'envelope';
 }

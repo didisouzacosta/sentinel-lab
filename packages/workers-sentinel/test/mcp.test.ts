@@ -352,9 +352,11 @@ describe('MCP endpoint (/mcp)', () => {
 			const token = projectsToken.rawToken;
 
 			const platforms = await call(token, 'list_platforms');
-			expect(platforms.json.platforms.map((p: { id: string }) => p.id)).toContain(
-				'cloudflare-workers',
-			);
+			const ids = platforms.json.platforms.map((p: { id: string }) => p.id);
+			expect(ids).toContain('cloudflare-workers');
+			// Only SDKs Sentinel maintains (docs/plano-sdks-proprios.md).
+			for (const removed of ['python', 'php', 'android', 'other'])
+				expect(ids).not.toContain(removed);
 
 			const created = await call(token, 'create_project', {
 				name: 'MCP Workers App',
@@ -363,11 +365,27 @@ describe('MCP endpoint (/mcp)', () => {
 			expect(created.isError, created.text).toBe(false);
 			const slug = /slug: ([a-z0-9-]+)/.exec(created.text)?.[1];
 			expect(slug).toBeTruthy();
-			expect(created.text).toContain('@sentry/cloudflare');
+			expect(created.text).toContain('@didisouzacosta/sentinel/cloudflare');
+			expect(created.text).not.toContain('@sentry/');
 			expect(created.text).toMatch(/DSN: https:\/\/[0-9a-f]+@localhost\/\d+/);
 
 			const guide = await call(token, 'get_setup_guide', { project: slug, platform: 'envelope' });
 			expect(guide.text).toContain('reportError');
+
+			// Removed platform ids are refused by the schema; a project still stored with one
+			// (Android here) gets the No SDK guide.
+			const removed = await call(token, 'get_setup_guide', { project: slug, platform: 'android' });
+			expect(removed.isError).toBe(true);
+			expect(removed.text).toContain('must be one of');
+			expect(
+				(await call(token, 'update_project', { project: slug, platform: 'android' })).isError,
+			).toBe(false);
+			expect((await call(token, 'get_project', { project: slug })).json.setupGuide).toBe(
+				'envelope',
+			);
+			const fallback = await call(token, 'get_setup_guide', { project: slug });
+			expect(fallback.text).toContain('No SDK (envelope)');
+			expect(fallback.text).not.toContain('sentry-android');
 
 			const sent = await call(token, 'send_test_event', {
 				project: slug,

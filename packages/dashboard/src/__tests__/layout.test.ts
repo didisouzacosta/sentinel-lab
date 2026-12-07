@@ -198,7 +198,7 @@ describe('Connect page', () => {
 		expect(note.text()).toContain('Add notes');
 	});
 
-	it('has iOS and Android steps and picks them from the project platform', async () => {
+	it('has iOS steps, picks them from the project platform, and opens the No SDK guide for an old Android project', async () => {
 		onGet('/api/projects', () => ({
 			projects: [
 				{ id: 'p1', name: 'iOS App', slug: 'ios-app', platform: 'cocoa' },
@@ -227,11 +227,15 @@ describe('Connect page', () => {
 		expect(wrapper.text()).not.toContain('sentry-cocoa');
 		expect(wrapper.text()).toContain('Sentinel.start(dsn: "https://key@host/p1")');
 
+		// Android left the catalog (docs/plano-sdks-proprios.md): the project falls back to No SDK.
 		await router.replace({ query: { project: 'android-app' } });
 		await flushPromises();
-		expect(platforms.element.value).toBe('android');
-		expect(wrapper.text()).toMatch(/io\.sentry:sentry-android:\d+\.\d+\.\d+/);
-		expect(wrapper.text()).toContain('android:value="https://key@host/p2"');
+		expect(platforms.element.value).toBe('envelope');
+		expect(wrapper.text()).not.toContain('sentry-android');
+		expect(wrapper.text()).toContain('const DSN = "https://key@host/p2"');
+		const options = [...platforms.element.options].map((o) => o.value);
+		for (const removed of ['python', 'php', 'android', 'other'])
+			expect(options).not.toContain(removed);
 	});
 
 	it('covers Workers (Hono), Deno and the SDK-less envelope from the shared catalog', async () => {

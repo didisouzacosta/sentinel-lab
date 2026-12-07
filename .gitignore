@@ -45,4 +45,3 @@ _devenv/cloudflare/.state/
 .wrangler-state/
 lab/node_modules/
 lab/web/public/app.min.js*
-lab/php/vendor/
