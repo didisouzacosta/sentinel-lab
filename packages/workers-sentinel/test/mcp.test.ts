@@ -1,5 +1,6 @@
 import { SELF } from 'cloudflare:test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PLATFORMS } from '../src/lib/platforms';
 import {
 	adminFetch,
 	authFetch,
@@ -282,6 +283,15 @@ describe('MCP endpoint (/mcp)', () => {
 			expect(byName.update_issue.readOnlyHint).toBe(false);
 			expect(byName.delete_project.destructiveHint).toBe(true);
 			expect(byName.rotate_dsn.destructiveHint).toBe(true);
+		});
+
+		it('list_platforms names every guide of the catalog in its description', async () => {
+			const { tools } = await rpcResult<{ tools: Array<{ name: string; description: string }> }>(
+				projectsToken.rawToken,
+				'tools/list',
+			);
+			const description = tools.find((t) => t.name === 'list_platforms')?.description ?? '';
+			for (const guide of PLATFORMS) expect(description, guide.id).toContain(guide.name);
 		});
 
 		it('validates arguments', async () => {

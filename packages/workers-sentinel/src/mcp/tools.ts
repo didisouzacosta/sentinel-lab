@@ -419,7 +419,8 @@ export const TOOLS: Tool[] = [
 			name: 'list_platforms',
 			title: 'List platforms',
 			description:
-				'Platforms Sentinel has setup guides for (Browser, Node.js, Cloudflare Workers incl. Hono, Astro, Deno, Bun, iOS, and "envelope" for no SDK). Use the id with create_project and get_setup_guide.',
+				// Built from the catalog, so a new guide shows up here too.
+				`Platforms Sentinel has setup guides for (${PLATFORMS.map((p) => p.name).join(', ')}). Use the id with create_project and get_setup_guide.`,
 			inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 			annotations: readOnly('List platforms'),
 		},
