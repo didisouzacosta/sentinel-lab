@@ -372,6 +372,21 @@ describe('MCP endpoint (/mcp)', () => {
 			const guide = await call(token, 'get_setup_guide', { project: slug, platform: 'envelope' });
 			expect(guide.text).toContain('reportError');
 
+			// Removed platform ids are refused by the schema; a project still stored with one
+			// (Android here) gets the No SDK guide.
+			const removed = await call(token, 'get_setup_guide', { project: slug, platform: 'android' });
+			expect(removed.isError).toBe(true);
+			expect(removed.text).toContain('must be one of');
+			expect(
+				(await call(token, 'update_project', { project: slug, platform: 'android' })).isError,
+			).toBe(false);
+			expect((await call(token, 'get_project', { project: slug })).json.setupGuide).toBe(
+				'envelope',
+			);
+			const fallback = await call(token, 'get_setup_guide', { project: slug });
+			expect(fallback.text).toContain('No SDK (envelope)');
+			expect(fallback.text).not.toContain('sentry-android');
+
 			const sent = await call(token, 'send_test_event', {
 				project: slug,
 				message: 'Hello from the MCP',

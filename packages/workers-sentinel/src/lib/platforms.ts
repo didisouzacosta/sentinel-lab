@@ -386,6 +386,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		notes: [
 			'Captures what you pass to reportError: wire it into your error handler (Hono app.onError, window "error"/"unhandledrejection", etc.).',
 			'No breadcrumbs, sessions or automatic context — add tags/extra yourself. Never put personal data in them.',
+			'Other languages (Python, PHP, Go, Android…) have no Sentinel SDK: port this reporter, which is one POST of three JSON lines, or keep the Sentry SDK the app already uses (Sentinel still accepts its events).',
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER }) => [
 			{

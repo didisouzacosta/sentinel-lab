@@ -11,6 +11,7 @@ import { authFetch, createTestProject, createTestUser } from './utils';
 describe('RPC: captureEnvelope without an SDK', () => {
 	let token: string;
 	let project: Awaited<ReturnType<typeof createTestProject>>;
+	let other: Awaited<ReturnType<typeof createTestProject>>;
 	let rpc: SentinelRpc;
 
 	beforeAll(async () => {
@@ -21,6 +22,7 @@ describe('RPC: captureEnvelope without an SDK', () => {
 		});
 		token = user.token!;
 		project = await createTestProject(token, { name: 'RPC Envelope Project' });
+		other = await createTestProject(token, { name: 'RPC Envelope Other' });
 		rpc = new SentinelRpc(createExecutionContext(), env);
 	});
 
@@ -66,9 +68,23 @@ describe('RPC: captureEnvelope without an SDK', () => {
 		});
 	});
 
-	it('refuses a DSN whose key does not match the project', async () => {
+	it('refuses an unknown key', async () => {
 		const forged = project.dsn.replace(/\/\/[^@]+@/, '//0000000000000000000000000000beef@');
 		const { result } = reportError(forged, new Error('forged'));
-		expect((await result).status).not.toBe(200);
+		expect((await result).status).toBe(401);
+	});
+
+	it("refuses one project's key with another project's id, and stores nothing there", async () => {
+		const otherId = new URL(other.dsn).pathname.split('/').filter(Boolean).pop()!;
+		const mixed = project.dsn.replace(/\/[^/]+$/, `/${otherId}`);
+		const { eventId, result } = reportError(mixed, new Error('cross-project'));
+		expect((await result).status).toBe(400);
+		for (const p of [project, other]) {
+			const stored = await authFetch(
+				token,
+				`http://localhost/api/projects/${p.slug}/events/${eventId}`,
+			);
+			expect(stored.status, p.slug).toBe(404);
+		}
 	});
 });

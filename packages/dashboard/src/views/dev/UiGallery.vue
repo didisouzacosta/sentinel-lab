@@ -152,7 +152,7 @@ async function askDelete() {
 			<UiCard title="CopyField · Code" padded>
 				<div class="flex flex-col gap-4">
 					<UiCopyField label="DSN" value="https://4f9a1c@sentinel.example.com/7e2b0d51-9c4a" />
-					<UiCode language="Terminal" code="npm install @sentry/cloudflare --save" />
+					<UiCode language="Terminal" code="npm install @didisouzacosta/sentinel" />
 				</div>
 			</UiCard>
 

@@ -75,7 +75,7 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 **🔌 SDK Compatible**
 - Sentinel's own SDKs, or any client that speaks the Sentry envelope
 - Just change your DSN endpoint
-- Supports JavaScript, Python, Go, and more
+- Any other client that speaks the Sentry envelope keeps sending
 
 **🎨 Modern Dashboard**
 - Project overview with error trend charts and key metrics

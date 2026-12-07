@@ -167,7 +167,7 @@ dos apps e dos servidores, que não rodam o desafio em JavaScript.
 
 ## Ligar um app ou site
 
-Crie o projeto no painel (ou pelo MCP) e use o DSN num SDK do Sentinel. A tela *Setup* do painel tem o
+Crie o projeto no painel (ou pelo MCP) e use o DSN num SDK do Sentinel. A tela *Connect → SDKs* do painel tem o
 passo a passo de cada plataforma, com o DSN preenchido, e o comando do MCP.
 
 - **Back (Node, Deno, Cloudflare Workers, Hono):** o [Sentinel JS](https://github.com/didisouzacosta/sentinel-js)
@@ -183,7 +183,8 @@ Sentry.init({ dsn: 'https://CHAVE@sentinel.suaempresa.com.br/PROJETO' });
 ```
 
 - **Outras linguagens (Python, PHP, Go…) e Android:** não há SDK do Sentinel ainda. O guia "No SDK
-  (envelope)" do painel manda o erro com um `fetch`, sem dependências.
+  (envelope)" do painel mostra, em TypeScript, o envio sem dependências (um POST de três linhas JSON),
+  para portar para a linguagem. Um app que já usa o SDK do Sentry da linguagem continua enviando.
 
 ## Prompts para a IA
 
@@ -217,13 +218,13 @@ Regras:
 
 ```text
 Quero mandar os erros deste projeto para o meu Sentinel, em https://<sentinel.suaempresa.com.br>.
-O DSN é <https://CHAVE@sentinel.suaempresa.com.br/PROJETO> (painel → Setup, que tem o guia de cada
+O DSN é <https://CHAVE@sentinel.suaempresa.com.br/PROJETO> (painel → Connect → SDKs, que tem o guia de cada
 plataforma).
 
 Faça:
 1. Descubra a linguagem e o framework e use o SDK do Sentinel: o Sentinel JS (@didisouzacosta/sentinel)
    em Node, Deno, Cloudflare Workers e Hono; no browser e no Astro, por enquanto, o @sentry/browser; em
-   outras linguagens, o guia "No SDK (envelope)" do painel. O DSN vem de variável de ambiente (nunca
+   outras linguagens, porte o guia "No SDK (envelope)" do painel (está em TypeScript). O DSN vem de variável de ambiente (nunca
    fixo no código) e fica desligado em desenvolvimento e nos testes.
 2. Se o projeto já tem uma camada de erros (interface, adapter), ponha o Sentinel atrás dela.
 3. Ligue release (versão do app) e environment (produção, staging). Desligue o envio de dados pessoais

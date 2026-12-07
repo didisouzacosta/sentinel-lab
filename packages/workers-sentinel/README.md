@@ -65,7 +65,7 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 **🔌 SDK Compatible**
 - Sentinel's own SDKs, or any client that speaks the Sentry envelope
 - Just change your DSN endpoint
-- Supports JavaScript, Python, Go, and more
+- Any other client that speaks the Sentry envelope keeps sending
 
 **🎨 Modern Dashboard**
 - Clean, intuitive interface
@@ -135,7 +135,7 @@ pnpm deploy
 2. **Visit your worker URL** in a browser
 3. **Register the first user** - this becomes your admin account
 4. **Create your first project** - you'll receive a DSN
-5. **Configure an SDK** with the DSN: Sentinel's own for iOS ([SentinelKit](https://github.com/didisouzacosta/sentinel-ios)) and for Node, Deno and Cloudflare Workers ([Sentinel JS](https://github.com/didisouzacosta/sentinel-js)), or the dependency-free envelope reporter (below)
+5. **Configure an SDK** with the DSN: Sentinel's own for iOS ([SentinelKit](https://github.com/didisouzacosta/sentinel-ios)) and for Node, Deno and Cloudflare Workers ([Sentinel JS](https://github.com/didisouzacosta/sentinel-js)), or the dependency-free envelope reporter (dashboard: Connect → SDKs → "No SDK (envelope)")
 
 ## SDK Configuration
 
@@ -168,6 +168,8 @@ Same account as Sentinel? A [service binding](https://developers.cloudflare.com/
 ```
 
 ```typescript
+// Inside your fetch handler's catch (error) { … }, with env and ctx from the handler:
+const err = error instanceof Error ? error : new Error(String(error));
 const eventId = crypto.randomUUID().replaceAll('-', '');
 const now = new Date().toISOString();
 ctx.waitUntil(
@@ -180,7 +182,7 @@ ctx.waitUntil(
       level: 'error',
       exception: { values: [{ type: err.name, value: err.message }] },
     }]],
-  ]),
+  ]).catch(() => {}),
 );
 ```
 

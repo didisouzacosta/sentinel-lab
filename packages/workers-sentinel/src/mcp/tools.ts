@@ -419,7 +419,7 @@ export const TOOLS: Tool[] = [
 			name: 'list_platforms',
 			title: 'List platforms',
 			description:
-				'Platforms Sentinel has setup guides for (Browser, Node.js, Cloudflare Workers incl. Hono, Astro, Deno, Bun, Python, PHP, iOS, Android, "envelope" for no SDK, other). Use the id with create_project and get_setup_guide.',
+				'Platforms Sentinel has setup guides for (Browser, Node.js, Cloudflare Workers incl. Hono, Astro, Deno, Bun, iOS, and "envelope" for no SDK). Use the id with create_project and get_setup_guide.',
 			inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 			annotations: readOnly('List platforms'),
 		},
