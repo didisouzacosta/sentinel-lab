@@ -87,6 +87,7 @@ const READ_TOOLS = [
 	'list_platforms',
 	'list_projects',
 	'list_releases',
+	'list_source_maps',
 	'whoami',
 ];
 const WRITE_TOOLS = [
@@ -103,6 +104,7 @@ const WRITE_TOOLS = [
 	'update_issue',
 	'update_project',
 	'upload_debug_file',
+	'upload_source_map',
 ];
 const PROJECT_TOOLS = ['create_project', 'delete_project', 'rotate_dsn'];
 
@@ -304,6 +306,50 @@ describe('MCP endpoint (/mcp)', () => {
 	});
 
 	describe('tools follow the project roles', () => {
+		it('a write token uploads a source map and a read token lists it', async () => {
+			const content = JSON.stringify({
+				version: 3,
+				sources: ['src/app.ts'],
+				names: [],
+				mappings: 'AAAA',
+			});
+			const denied = await call(readToken, 'upload_source_map', {
+				project: project.slug,
+				release: 'mcp@1.0.0',
+				fileUrl: '~/assets/app.js',
+				content,
+			});
+			expect(denied.isError).toBe(true);
+
+			const uploaded = await call(memberWriteToken, 'upload_source_map', {
+				project: project.slug,
+				release: 'mcp@1.0.0',
+				fileUrl: '~/assets/app.js',
+				content,
+			});
+			expect(uploaded.isError, uploaded.text).toBe(false);
+			expect(uploaded.json).toMatchObject({
+				sourceMap: { release: 'mcp@1.0.0', fileUrl: '~/assets/app.js' },
+				reprocessed: 0,
+			});
+
+			const listed = await call(readToken, 'list_source_maps', {
+				project: project.slug,
+				release: 'mcp@1.0.0',
+			});
+			expect(listed.json.sourceMaps).toEqual([
+				expect.objectContaining({ release: 'mcp@1.0.0', fileUrl: '~/assets/app.js' }),
+			]);
+
+			const broken = await call(memberWriteToken, 'upload_source_map', {
+				project: project.slug,
+				release: 'mcp@1.0.0',
+				fileUrl: '~/assets/other.js',
+				content: 'not json',
+			});
+			expect(broken.isError).toBe(true);
+		});
+
 		it('whoami tells the agent who it is and what it may do', async () => {
 			const me = await call(memberWriteToken, 'whoami');
 			expect(me.json.user.email).toBe(member.email);

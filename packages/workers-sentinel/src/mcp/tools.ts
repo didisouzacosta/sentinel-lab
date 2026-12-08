@@ -1156,6 +1156,73 @@ export const TOOLS: Tool[] = [
 	},
 
 	{
+		scope: 'write',
+		definition: {
+			name: 'upload_source_map',
+			title: 'Upload a source map',
+			description:
+				"Uploads one JavaScript source map (the .map file's JSON, up to 5 MB) for a release. Sentinel applies it to events at ingestion, so issues group by the original code and every view (issue page, MCP, Slack, Kaneo) shows original files and lines; the release's 100 most recent events are mapped again right away. fileUrl: the script URL the browser loads, without query string (https://example.com/assets/app.js), or ~/assets/app.js for any host, or the bundle name on Workers (index.js). The events' release must be the same string.",
+			inputSchema: {
+				type: 'object',
+				properties: {
+					project: PROJECT_ARG,
+					release: { type: 'string', maxLength: 200, description: 'The release the SDK sends.' },
+					fileUrl: {
+						type: 'string',
+						maxLength: 500,
+						description: 'Where the minified file is loaded from (see the description).',
+					},
+					content: { type: 'string', description: 'The source map JSON, as text.' },
+				},
+				required: ['project', 'release', 'fileUrl', 'content'],
+				additionalProperties: false,
+			},
+			annotations: writes('Upload a source map', { idempotent: true }),
+		},
+		async run(args, ctx) {
+			const result = await ctx.callApi(
+				'POST',
+				`/api/projects/${enc(args.project as string)}/sourcemaps`,
+				{
+					release: args.release,
+					fileUrl: args.fileUrl,
+					content: args.content,
+				},
+			);
+			if (!ok(result)) return apiError(result, 'uploading the source map');
+			return toolJson(result.data);
+		},
+	},
+	{
+		scope: 'read',
+		definition: {
+			name: 'list_source_maps',
+			title: 'List source maps',
+			description:
+				'Source maps stored for a project (release, fileUrl, size), to check why an event is tagged sourcemaps: missing (usually a fileUrl that differs from the frames).',
+			inputSchema: {
+				type: 'object',
+				properties: {
+					project: PROJECT_ARG,
+					release: { type: 'string', maxLength: 200, description: 'Only this release.' },
+				},
+				required: ['project'],
+				additionalProperties: false,
+			},
+			annotations: readOnly('List source maps'),
+		},
+		async run(args, ctx) {
+			const query = new URLSearchParams();
+			if (typeof args.release === 'string') query.set('release', args.release);
+			const result = await ctx.callApi(
+				'GET',
+				`/api/projects/${enc(args.project as string)}/sourcemaps?${query}`,
+			);
+			if (!ok(result)) return apiError(result, 'listing source maps');
+			return toolJson(result.data);
+		},
+	},
+	{
 		scope: 'read',
 		definition: {
 			name: 'list_debug_files',

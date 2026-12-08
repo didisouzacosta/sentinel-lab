@@ -26,5 +26,8 @@ O plano completo fica no repositório do SDK: [`didisouzacosta/sentinel-js` → 
   - a página do issue mostra a pilha de componentes (`contexts.react.componentStack`) num cartão abaixo do stack trace;
   - as fixtures de contrato do Sentinel JS passam para a 0.3.0 (só a versão muda).
 - **Fase 6:** entra o guia novo de React Native.
-- **Fase 5:** os source maps passam a ser aplicados na ingestão, e não só no painel.
+- **Fase 5, source maps no servidor (07/12/2026):**
+  - o `ProjectState` aplica os source maps na ingestão, antes do fingerprint ([`plano-source-maps-servidor.md`](plano-source-maps-servidor.md)): o evento é guardado com arquivo, linha, função e contexto originais, e o agrupamento usa o código original;
+  - upload sem `sentry-cli`: `POST /api/0/projects/{org}/{slug}/sourcemaps/` (token `write`, corpo = o mapa) e as ferramentas MCP `upload_source_map` e `list_source_maps`; os guias Browser, React, Astro e Workers ganham o passo com `curl`;
+  - o Workers (D18) passa a mostrar os arquivos `.ts` originais.
 - **Ficam por enquanto (confirmado pelo dono em 07/12/2026):** o `sentry-cli` para dSYMs, o Symbolicator e a API `/api/0`, porque não são SDKs. O envio de mapas ProGuard fica sem guia até o SDK Android.

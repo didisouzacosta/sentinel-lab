@@ -17,7 +17,7 @@ import { issueRoutes } from './routes/issues';
 import { memberRoutes } from './routes/members';
 import { projectRoutes } from './routes/projects';
 import { releaseRoutes } from './routes/releases';
-import { sourcemapRoutes } from './routes/sourcemaps';
+import { sourcemapCompatRoutes, sourcemapRoutes } from './routes/sourcemaps';
 import { webauthnRoutes } from './routes/webauthn';
 import type { AuthContext, Env, ProcessJob } from './types';
 
@@ -140,6 +140,8 @@ app.use('/api/0/*', authMiddleware);
 // Debug files (CI mirror + sentry-cli protocol) before api0Routes, whose
 // GET catch-all would otherwise answer their paths with 404.
 app.route('/api/0', debugFileCompatRoutes);
+// Source maps (CI upload), same reason.
+app.route('/api/0', sourcemapCompatRoutes);
 // API root (`sentry-cli info`).
 app.get('/api/0/', apiRoot);
 app.route('/api/0', api0Routes);

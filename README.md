@@ -111,7 +111,7 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 - **🔔 Webhook Notifications**: Get notified when new issues are detected via Slack, Discord, or any HTTP endpoint
 - **⚡ Rate Limiting**: Configurable per-project event quotas to prevent runaway error loops from overwhelming the system
 - **🗑️ Data Retention**: Configurable per-project retention policies with automatic cleanup
-- **🗺️ Source Maps**: Upload source maps per release to resolve minified stack traces back to original source locations
+- **🗺️ Source Maps**: Upload source maps per release (curl, MCP or dashboard) and events are stored with the original files, lines and code, so issues group by your source and the dashboard, MCP, Slack, Kaneo and webhook show it
 - **📎 Attachments**: Store attachment payloads up to 21 MiB per envelope in Cloudflare R2 — binary supported, downloads with `Range` support, and a Sentry-compatible `/api/0` read surface for event attachments
 - **🚫 Inbound Filters**: Drop noisy events before storage with server-side filters (message, exception type, IP address, release, environment)
 
@@ -186,7 +186,7 @@ The supervisor (in `_devenv/cloudflare/`) is loopback-only, persists Durable Obj
 
 ## SDK Configuration
 
-Workers Sentinel speaks the Sentry **ingestion** protocol (envelope and legacy store endpoints, DSN auth) — use your Sentinel DSN wherever a Sentry DSN works. Like Sentry, the DSN may travel only in the envelope header (`{"dsn": "…"}` on the first line), so SDK tunnels and SDK-less senders (a plain `fetch` or `navigator.sendBeacon` of a hand-built envelope, handy on Workers and Deno) need no other credential. The fetch side has two surfaces: a native JSON API (`/api/projects/…`) for the dashboard, and a Sentry-shaped `/api/0` API for agents and Sentry-speaking clients — project/issue discovery, issue triage (`PUT {"status":"resolved"}` marks complete), events, event-id lookup, comments, and event attachments (list/metadata/`?download` byte stream) with Sentry's serializers, `Link` pagination, and `{"detail": …}` errors. `sentry-cli` works for debug files (`debug-files upload`, `upload-proguard`; see [Debug files](#debug-files-dsym-and-proguardr8)); its other commands (releases, source maps) are not supported. See AGENTS.md ("The `/api/0` API") for the exact contract and deviations.
+Workers Sentinel speaks the Sentry **ingestion** protocol (envelope and legacy store endpoints, DSN auth) — use your Sentinel DSN wherever a Sentry DSN works. Like Sentry, the DSN may travel only in the envelope header (`{"dsn": "…"}` on the first line), so SDK tunnels and SDK-less senders (a plain `fetch` or `navigator.sendBeacon` of a hand-built envelope, handy on Workers and Deno) need no other credential. The fetch side has two surfaces: a native JSON API (`/api/projects/…`) for the dashboard, and a Sentry-shaped `/api/0` API for agents and Sentry-speaking clients — project/issue discovery, issue triage (`PUT {"status":"resolved"}` marks complete), events, event-id lookup, comments, and event attachments (list/metadata/`?download` byte stream) with Sentry's serializers, `Link` pagination, and `{"detail": …}` errors. `sentry-cli` works for debug files (`debug-files upload`, `upload-proguard`; see [Debug files](#debug-files-dsym-and-proguardr8)); its other commands (releases, source maps) are not supported: source maps go up with plain `curl` (see [Source maps](#source-maps)). See AGENTS.md ("The `/api/0` API") for the exact contract and deviations.
 
 ### Platforms
 
@@ -328,6 +328,25 @@ export default withSentinel((env: Env) => ({ dsn: env.SENTINEL_DSN }), app);
 ```
 
 The DSN is displayed when you create a project in the dashboard, or you can find it in the project settings.
+
+### Source maps
+
+Sentinel applies source maps **when an event arrives**, before grouping: the event is stored with the original file, line, function and five lines of code around it (the frames as received stay in `raw_stacktrace`, shown under "Raw"). So two builds of the same code land in one issue, and the dashboard, the MCP, Slack, Kaneo, the webhook and the export all show `checkout.ts:6` instead of `index-3f9a.js:1:48213`. Events need a `release`, and a map is found by the event's release plus the frame's file: the exact URL without query string, `~/` + its path (any host), or the bare name for files that are not URLs (Workers: `index.js`). A map uploaded after the errors re-maps the release's 100 most recent events, and their issue keeps receiving the new ones. The `sourcemaps` tag says `applied`, `partial` or `missing` (the release has maps, but not for these files: usually a wrong `fileUrl`).
+
+Upload from CI with an [API token](#api-tokens) with the `write` scope (the `/api/0` path is reachable without a Cloudflare Access login); the body is the map itself:
+
+```sh
+SENTINEL_URL=https://your-sentinel.example.com
+RELEASE=my-web@1.0.0   # the release the SDK sends
+DIR=dist               # Vite with build.sourcemap = "hidden"
+for map in $(find "$DIR" -name "*.js.map"); do
+  file=$(echo "$map" | sed "s|^$DIR/||; s|\.map$||")
+  curl -fsS "$SENTINEL_URL/api/0/projects/sentinel/<project-slug>/sourcemaps/?release=$RELEASE&fileUrl=~/$file" \
+    -H "Authorization: Bearer $SENTINEL_AUTH_TOKEN" --data-binary "@$map"
+done
+```
+
+The same endpoint takes the JSON body of `POST /api/projects/{slug}/sourcemaps` (`{"release", "fileUrl", "content"}`), and `GET` lists the maps (`?release=` optional). Agents use the MCP tools `upload_source_map` and `list_source_maps`. Cloudflare Workers: deploy with `npx wrangler deploy --outdir dist --var RELEASE:$RELEASE` and upload `dist/index.js.map` with `fileUrl=index.js` (Cloudflare's own source maps remap only its logs, never `error.stack` inside the Worker). Limits: 5 MB per map and 200 per project; when full, an owner's or admin's upload drops the oldest releases' maps (whole releases, listed as `evictedReleases`), while a member's is refused. Events re-mapped after an upload are fixed in place, but alerts already sent (Slack, Kaneo, webhook) keep the minified frames. Releases with `&`, `#` or spaces need URL encoding in the query (`+` is kept as is).
 
 ## MCP (AI agents)
 

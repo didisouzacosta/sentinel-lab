@@ -414,6 +414,11 @@ async function resolveStackFrames() {
 	if (!event?.release || !event.exception?.values?.[0]?.stacktrace?.frames) {
 		return;
 	}
+	// Already resolved by the server (source maps at ingestion, or native symbolication):
+	// the Symbolicated / Raw switch shows both. Older events still resolve here.
+	if (event.exception.values[0].raw_stacktrace) {
+		return;
+	}
 
 	resolving.value = true;
 	const frames = getStackFrames();

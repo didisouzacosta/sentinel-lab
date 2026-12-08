@@ -76,6 +76,35 @@ function debugFileCommand(origin: string, project: string, command: string): str
 	].join('\n');
 }
 
+/**
+ * Source maps after a build (docs/plano-source-maps-servidor.md): each map
+ * POSTed raw to the token API under `/api/0` (reachable without a
+ * Cloudflare Access login), keyed by the script path (`~/` matches any host).
+ */
+function sourceMapLoop(
+	dsn: string | undefined,
+	project: string,
+	release: string,
+	dir: string,
+): string {
+	return [
+		`SENTINEL_URL=${ingestOrigin(dsn)}`,
+		`RELEASE=${release}  # the release the SDK sends`,
+		`DIR=${dir}`,
+		'for map in $(find "$DIR" -name "*.js.map"); do',
+		'  file=$(echo "$map" | sed "s|^$DIR/||; s|\\.map$||")',
+		`  curl -fsS "$SENTINEL_URL/api/0/projects/sentinel/${project}/sourcemaps/?release=$RELEASE&fileUrl=~/$file" \\`,
+		'    -H "Authorization: Bearer $SENTINEL_AUTH_TOKEN" --data-binary "@$map"',
+		'done',
+	].join('\n');
+}
+
+const SOURCE_MAP_UPLOAD_DESCRIPTION =
+	'Build with source maps (Vite: build.sourcemap = "hidden", so browsers do not fetch them) and send each one with an API token with the "write" scope. Events are mapped when they arrive, so issues group by your original code; events received before the upload are mapped again. The MCP tool upload_source_map does the same.';
+
+const SOURCE_MAP_NOTE =
+	'Upload source maps per release (step below, the dashboard or the MCP tool upload_source_map) under the script path, without query string: Sentinel applies them when events arrive, so stack traces, issue grouping, Slack, Kaneo and the MCP show your original files and lines.';
+
 /** Origin errors are POSTed to (what a CSP `connect-src` must allow). */
 export function ingestOrigin(dsn?: string): string {
 	if (!dsn) return '<your Sentinel origin>';
@@ -156,12 +185,12 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		notes: [
 			'The DSN is public by design: it can only send events, never read them.',
 			'Uncaught errors and unhandled promise rejections are captured (the console still shows them). Events still waiting when the page closes go out with keepalive, without cookies.',
-			'Upload source maps per release (project Settings → Source maps) under the script URL the browser loads, without query string, to see original file names and lines.',
+			SOURCE_MAP_NOTE,
 			'Private by default: the page URL with secret query values masked and the user-agent; breadcrumbs only for navigation and failed fetch calls; never cookies, the console or typed text.',
 			'Need the visitor\'s consent first? Pass consent: "required" and call Sentinel.grantConsent() once they agree.',
 			`Docs: ${SENTINEL_JS_URL}`,
 		],
-		steps: ({ dsn = DSN_PLACEHOLDER }) => [
+		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
 			{
 				title: 'Install the SDK',
 				language: 'Terminal',
@@ -173,6 +202,12 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 					'As early as possible on each page load; on the server, use the Node or Cloudflare Workers guide.',
 				language: 'main.ts',
 				code: `import { Sentinel } from "${SENTINEL_JS_PACKAGE}/browser";\n\nSentinel.start({ dsn: "${dsn}", release: "my-web@1.0.0" });\n\n// In your catch blocks:\nSentinel.capture(error, { tags: { flow: "checkout" } });`,
+			},
+			{
+				title: 'Upload source maps after each build',
+				description: SOURCE_MAP_UPLOAD_DESCRIPTION,
+				language: 'CI',
+				code: sourceMapLoop(dsn, project, 'my-web@1.0.0', 'dist'),
 			},
 			{
 				title: 'Allow the Sentinel origin in your CSP',
@@ -202,11 +237,11 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			'React 19: rootErrorHandlers() reports errors nobody caught (handled: false), errors any error boundary caught (handled: true) and hydration mismatches React recovered from (warning). React keeps logging them as usual.',
 			'React 18 has no root handlers for these: errors nobody caught still arrive through the browser SDK (without the component stack), but only Sentinel’s <ErrorBoundary> reports what a boundary catches. In development builds React 18 also replays each failing render, so you may see two or three extra events per error there.',
 			'Each event carries the component stack (contexts.react), shown on the issue page next to the stack trace.',
-			'Upload source maps per release (project Settings → Source maps) under the script URL the browser loads, without query string, to see original file names and lines.',
+			SOURCE_MAP_NOTE,
 			'React Native is not covered by this guide.',
 			`Docs: ${SENTINEL_JS_URL}`,
 		],
-		steps: ({ dsn = DSN_PLACEHOLDER }) => [
+		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
 			{
 				title: 'Install the SDK',
 				description:
@@ -227,6 +262,12 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 					'Sentinel’s boundary sends what it catches with its tags and shows the fallback; resetError renders the children again.',
 				language: 'App.tsx',
 				code: `import { ErrorBoundary } from "${SENTINEL_JS_PACKAGE}/react";\n\nexport function App() {\n  return (\n    <ErrorBoundary\n      tags={{ area: "checkout" }}\n      fallback={({ eventId, resetError }) => (\n        <p>\n          Something went wrong (ref {eventId}). <button onClick={resetError}>Try again</button>\n        </p>\n      )}\n    >\n      <Checkout />\n    </ErrorBoundary>\n  );\n}`,
+			},
+			{
+				title: 'Upload source maps after each build',
+				description: SOURCE_MAP_UPLOAD_DESCRIPTION,
+				language: 'CI',
+				code: sourceMapLoop(dsn, project, 'my-web@1.0.0', 'dist'),
 			},
 			{
 				title: 'Allow the Sentinel origin in your CSP',
@@ -288,11 +329,11 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		browser: false,
 		notes: [
 			'Hono catches handler errors in app.onError, so withSentinel never sees them: the sentinel() middleware captures them, with route, method and request_id tags.',
-			'Frames point into your bundle (index.js:120, with the real function names) until Sentinel resolves source maps for Workers.',
+			'Upload the bundle’s source map per release (step below) and stack traces show your .ts files and lines; without it they point into the bundle (index.js:120). Cloudflare’s own source maps only remap its logs, never error.stack inside the Worker.',
 			SENTINEL_JS_PRIVACY,
 			'Same Cloudflare account as Sentinel? A service binding to its SentinelRpc entrypoint skips the public HTTP hop, without the SDK (see the README, "Service Binding with RPC").',
 		],
-		steps: ({ dsn = DSN_PLACEHOLDER }) => [
+		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
 			{
 				title: 'Install the SDK',
 				language: 'Terminal',
@@ -308,7 +349,20 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 				description:
 					'withSentinel starts the SDK from env, captures what fetch, scheduled and queue throw, and sends through ctx.waitUntil.',
 				language: 'src/index.ts',
-				code: `import { withSentinel } from "${SENTINEL_JS_PACKAGE}/cloudflare";\nimport { sentinel } from "${SENTINEL_JS_PACKAGE}/hono";\nimport { Hono } from "hono";\n\nconst app = new Hono<{ Bindings: Env }>();\napp.use("*", sentinel());\n\nexport default withSentinel(\n  (env: Env) => ({ dsn: env.SENTINEL_DSN }),\n  app,\n);`,
+				code: `import { withSentinel } from "${SENTINEL_JS_PACKAGE}/cloudflare";\nimport { sentinel } from "${SENTINEL_JS_PACKAGE}/hono";\nimport { Hono } from "hono";\n\nconst app = new Hono<{ Bindings: Env }>();\napp.use("*", sentinel());\n\nexport default withSentinel(\n  (env: Env) => ({ dsn: env.SENTINEL_DSN, release: env.RELEASE }),\n  app,\n);`,
+			},
+			{
+				title: 'Deploy with a release and upload its source map',
+				description:
+					'Declare RELEASE under vars in wrangler.jsonc (so Env has it); --var sets it per deploy. Wrangler 4.150+ writes dist/index.js.map by default (older versions: "upload_source_maps": true). The API token needs the "write" scope; errors that arrived before the upload are mapped again.',
+				language: 'CI',
+				code: [
+					`SENTINEL_URL=${ingestOrigin(dsn)}`,
+					'RELEASE=my-worker@$(git rev-parse --short HEAD)',
+					'npx wrangler deploy --outdir dist --var RELEASE:$RELEASE',
+					`curl -fsS "$SENTINEL_URL/api/0/projects/sentinel/${project}/sourcemaps/?release=$RELEASE&fileUrl=index.js" \\`,
+					'  -H "Authorization: Bearer $SENTINEL_AUTH_TOKEN" --data-binary @dist/index.js.map',
+				].join('\n'),
 			},
 		],
 	},
@@ -327,11 +381,11 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			'The middleware captures what a page, endpoint or later middleware throws, and what a layout or component throws while the page streams, with the route pattern and method as tags. Astro still shows its error page.',
 			'Not captured: bugs inside Actions (Astro answers 500 with its own JSON and keeps the error): call Sentinel.capture in the action. Prerendered pages are skipped.',
 			'On the Node adapter, import Sentinel from /node and read process.env.SENTINEL_DSN instead.',
-			'Upload source maps per release (project Settings → Source maps) under the script URL the browser loads, to see original file names and lines in browser errors.',
+			SOURCE_MAP_NOTE,
 			SENTINEL_JS_PRIVACY,
 			`Docs: ${SENTINEL_JS_URL}`,
 		],
-		steps: ({ dsn = DSN_PLACEHOLDER }) => [
+		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
 			{
 				title: 'Install the SDK',
 				language: 'Terminal',
@@ -355,6 +409,13 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 					'Put it first. It starts the SDK on the first request and sends through waitUntil when the page is done.',
 				language: 'src/middleware.ts',
 				code: `import { sentinelMiddleware } from "${SENTINEL_JS_PACKAGE}/astro";\nimport { Sentinel } from "${SENTINEL_JS_PACKAGE}/cloudflare";\nimport { env } from "cloudflare:workers";\n\nexport const onRequest = sentinelMiddleware({\n  sentinel: Sentinel,\n  start: () => ({ dsn: env.SENTINEL_DSN, release: "my-site@1.0.0" }),\n});`,
+			},
+			{
+				title: 'Upload the browser source maps after each build',
+				description:
+					'Set vite.build.sourcemap = "hidden" in astro.config. With an adapter the browser files are in dist/client; a static site uses dist. Same release as the integration; the API token needs the "write" scope.',
+				language: 'CI',
+				code: sourceMapLoop(dsn, project, 'my-site@1.0.0', 'dist/client'),
 			},
 			{
 				title: 'Allow the Sentinel origin in your CSP',

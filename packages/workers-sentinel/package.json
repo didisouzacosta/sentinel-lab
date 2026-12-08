@@ -45,6 +45,7 @@
 	"homepage": "https://github.com/G4brym/workers-sentinel#readme",
 	"dependencies": {
 		"@cloudflare/containers": "0.3.7",
+		"@jridgewell/trace-mapping": "^0.3.31",
 		"@noble/hashes": "^2.4.0",
 		"@simplewebauthn/server": "13.2.2",
 		"hono": "^4.6.14",

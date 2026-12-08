@@ -50,7 +50,10 @@ function bucketOf(c: AppContext): R2Bucket | Response {
 }
 
 /** Project for `/api/0/projects/{org}/{project}/…`: slug first, then id; members only. */
-async function compatAccess(c: AppContext, projectParam: string): Promise<Access | Response> {
+export async function compatAccess(
+	c: AppContext,
+	projectParam: string,
+): Promise<Access | Response> {
 	const auth = c.get('auth');
 	if (!auth) return c.json({ error: 'unauthorized' }, 401);
 	const authState = c.env.AUTH_STATE.get(c.env.AUTH_STATE.idFromName('global'));

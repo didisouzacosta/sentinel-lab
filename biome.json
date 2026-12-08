@@ -14,7 +14,9 @@
 			"!**/.wrangler",
 			"!**/*.d.ts",
 			"!template",
-			"!.changeset"
+			"!.changeset",
+			"!**/test/fixtures/sourcemaps/*.min.js",
+			"!**/test/fixtures/sourcemaps/*.map"
 		]
 	},
 	"formatter": {
