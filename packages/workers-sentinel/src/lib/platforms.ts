@@ -354,7 +354,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			{
 				title: 'Deploy with a release and upload its source map',
 				description:
-					'Declare RELEASE under vars in wrangler.jsonc (so Env has it); --var sets it per deploy. The API token needs the "write" scope; errors that arrived before the upload are mapped again.',
+					'Declare RELEASE under vars in wrangler.jsonc (so Env has it); --var sets it per deploy. Wrangler 4.150+ writes dist/index.js.map by default (older versions: "upload_source_maps": true). The API token needs the "write" scope; errors that arrived before the upload are mapped again.',
 				language: 'CI',
 				code: [
 					`SENTINEL_URL=${ingestOrigin(dsn)}`,

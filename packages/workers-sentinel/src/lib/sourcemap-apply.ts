@@ -109,7 +109,7 @@ function withoutQuery(path: string): string {
  * The `file_url` values a frame's file may be stored under, best first:
  * the exact URL; `~/` + its path (any host, Sentry's convention); for a
  * file that is not a URL (Workers: `index.js`), the name with and without
- * a leading slash.
+ * a leading slash, then the file name alone.
  */
 export function fileUrlCandidates(path: string): string[] {
 	const clean = withoutQuery(path.trim());
@@ -121,6 +121,9 @@ export function fileUrlCandidates(path: string): string[] {
 	} else {
 		const bare = clean.replace(/^\/+/, '');
 		candidates.push(bare, `/${bare}`, `~/${bare}`);
+		// Last: the file name alone. A Worker's frames name the bundle `index.js` once deployed,
+		// but carry its build path under `wrangler dev` (`~/app/dist/index.js`).
+		candidates.push(basename(bare));
 	}
 	return [...new Set(candidates)];
 }

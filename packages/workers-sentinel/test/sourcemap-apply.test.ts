@@ -118,6 +118,12 @@ describe('applySourceMaps', () => {
 			applySourceMaps(worker, new SourceMapCache(store({ 'shop@1.0.0': { 'index.js': mapV1 } }))),
 		).toBe('applied');
 		expect(topFrame(worker)).toMatchObject({ filename: 'checkout.ts', lineno: 6 });
+
+		// `wrangler dev` names the bundle by its build path.
+		const local = event('~/shop/dist/index.js');
+		expect(
+			applySourceMaps(local, new SourceMapCache(store({ 'shop@1.0.0': { 'index.js': mapV1 } }))),
+		).toBe('applied');
 	});
 
 	it('leaves events alone without a release, without maps for the release, or with unrelated files', () => {
@@ -210,6 +216,12 @@ describe('helpers', () => {
 		expect(fileUrlCandidates(`${V1}?v=2`)).toEqual([V1, '~/assets/app.v1.min.js']);
 		expect(fileUrlCandidates('index.js')).toEqual(['index.js', '/index.js', '~/index.js']);
 		expect(fileUrlCandidates('/index.js')).toEqual(['/index.js', 'index.js', '~/index.js']);
+		expect(fileUrlCandidates('~/app/dist/index.js')).toEqual([
+			'~/app/dist/index.js',
+			'/~/app/dist/index.js',
+			'~/~/app/dist/index.js',
+			'index.js',
+		]);
 	});
 
 	it('cleans source paths', () => {
