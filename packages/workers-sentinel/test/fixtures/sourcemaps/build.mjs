@@ -6,7 +6,7 @@ const { build } = await import(process.env.ESBUILD ?? 'esbuild');
 const here = import.meta.dirname;
 for (const [name, banner] of [
 	['app.v1', ''],
-	['app.v2', '/* build 2 */ var __pad = "' + 'x'.repeat(40) + '";'],
+	['app.v2', `/* build 2 */ var __pad = "${'x'.repeat(40)}";`],
 ]) {
 	await build({
 		entryPoints: [`${here}/checkout.ts`],

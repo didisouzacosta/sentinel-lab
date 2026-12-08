@@ -27,13 +27,7 @@ type StoredEvent = {
 };
 
 /** The frames V8 printed for `shop.checkout([10, 20], 'BAD')` (test/fixtures/sourcemaps), outermost first. */
-function envelope(
-	project: { id: string },
-	url: string,
-	line: number,
-	release: string,
-	value: string,
-): string {
+function envelope(url: string, line: number, release: string, value: string): string {
 	const eventId = crypto.randomUUID().replaceAll('-', '');
 	const event = {
 		event_id: eventId,
@@ -80,7 +74,7 @@ describe('source maps applied at ingestion (WM5)', () => {
 				'Content-Type': 'application/x-sentry-envelope',
 				'X-Sentry-Auth': `Sentry sentry_version=7, sentry_key=${project.publicKey}`,
 			},
-			body: envelope(project, url, line, release, value),
+			body: envelope(url, line, release, value),
 		});
 		expect(response.status).toBe(200);
 		return ((await response.json()) as { id: string }).id;
