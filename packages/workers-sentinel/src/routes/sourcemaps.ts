@@ -1,6 +1,7 @@
 import { type Context, Hono } from 'hono';
 import { requireProjectManager } from '../lib/project-access';
 import type { AuthContext, Env, Project } from '../types';
+import { compatAccess } from './debug-files';
 
 type Variables = {
 	auth?: AuthContext;
@@ -165,3 +166,72 @@ sourcemapRoutes.delete('/:slug/sourcemaps/:id', async (c) => {
 	const data = await response.json();
 	return c.json(data);
 });
+
+/**
+ * The same upload and list for CI and scripts, under `/api/0` (mounted
+ * before the Sentry-shaped API): `/api/projects/*` sits behind Cloudflare
+ * Access in a protected deploy, `/api/0/*` answers to a `wst_` token alone
+ * (non-GET needs the `write` scope). The project is its slug or id.
+ *
+ * The upload takes either the JSON body of the dashboard route
+ * (`{release, fileUrl, content}`) or the map itself as the body, with
+ * `release` and `fileUrl` in the query, for `curl --data-binary @app.js.map`.
+ */
+export const sourcemapCompatRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const COMPAT_PATH = '/projects/:org/:project/sourcemaps';
+
+function projectStateOf(c: AppContext, project: Project) {
+	return c.env.PROJECT_STATE.get(c.env.PROJECT_STATE.idFromName(project.id));
+}
+
+async function compatUpload(c: AppContext): Promise<Response> {
+	const access = await compatAccess(c, c.req.param('project') as string);
+	if (access instanceof Response) return access;
+
+	let release = c.req.query('release') ?? '';
+	let fileUrl = c.req.query('fileUrl') ?? '';
+	let content: string;
+	if ((c.req.header('Content-Type') ?? '').includes('application/json') && !fileUrl) {
+		let body: unknown;
+		try {
+			body = await c.req.json();
+		} catch {
+			return c.json({ error: 'invalid_json', message: 'The body is not JSON' }, 400);
+		}
+		const fields = (body ?? {}) as Record<string, unknown>;
+		release = typeof fields.release === 'string' ? fields.release : '';
+		fileUrl = typeof fields.fileUrl === 'string' ? fields.fileUrl : '';
+		content = typeof fields.content === 'string' ? fields.content : '';
+	} else {
+		// Any Content-Type (curl --data-binary sends a form type): the bytes are the map.
+		content = new TextDecoder().decode(await c.req.arrayBuffer());
+	}
+
+	const response = await projectStateOf(c, access.project).fetch(
+		new Request('http://internal/sourcemaps/upload', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ release, fileUrl, content }),
+		}),
+	);
+	return c.json(await response.json(), response.status as 200 | 400);
+}
+
+async function compatList(c: AppContext): Promise<Response> {
+	const access = await compatAccess(c, c.req.param('project') as string);
+	if (access instanceof Response) return access;
+	const response = await projectStateOf(c, access.project).fetch(
+		new Request('http://internal/sourcemaps/list', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ release: c.req.query('release') }),
+		}),
+	);
+	return c.json(await response.json());
+}
+
+for (const path of [COMPAT_PATH, `${COMPAT_PATH}/`]) {
+	sourcemapCompatRoutes.post(path, compatUpload);
+	sourcemapCompatRoutes.get(path, compatList);
+}

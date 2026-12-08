@@ -197,4 +197,111 @@ describe('source maps applied at ingestion (WM5)', () => {
 		const event = await stored(await send(V1, 1, 'shop@4.0.0'));
 		expect(top(event.event)).toMatchObject({ filename: V1, lineno: 1 });
 	});
+
+	it('takes uploads from CI under /api/0 with a token: raw map or JSON, write scope only', async () => {
+		const mint = async (scopes: string[]) => {
+			const response = await authFetch(token, 'http://localhost/api/auth/tokens', {
+				method: 'POST',
+				body: JSON.stringify({ name: `ci ${crypto.randomUUID().slice(0, 6)}`, scopes }),
+			});
+			expect(response.status).toBe(200);
+			return ((await response.json()) as { rawToken: string }).rawToken;
+		};
+		const writeToken = await mint(['read', 'write']);
+		const readToken = await mint(['read']);
+		const path = `http://localhost/api/0/projects/sentinel/${project.slug}/sourcemaps/`;
+		const query = `?release=shop%405.0.0&fileUrl=${encodeURIComponent(V1)}`;
+
+		// `curl --data-binary @app.js.map`: the map is the body.
+		const raw = await SELF.fetch(`${path}${query}`, {
+			method: 'POST',
+			headers: {
+				Authorization: `Bearer ${writeToken}`,
+				'Content-Type': 'application/octet-stream',
+			},
+			body: mapV1,
+		});
+		expect(raw.status).toBe(200);
+		expect(await raw.json()).toMatchObject({
+			sourceMap: { release: 'shop@5.0.0', fileUrl: V1 },
+		});
+
+		const json = await SELF.fetch(path, {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${writeToken}`, 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				release: 'shop@5.0.0',
+				fileUrl: '~/assets/app.v2.min.js',
+				content: mapV2,
+			}),
+		});
+		expect(json.status).toBe(200);
+
+		const denied = await SELF.fetch(`${path}${query}`, {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${readToken}` },
+			body: mapV1,
+		});
+		expect(denied.status).toBe(403);
+
+		const notJson = await SELF.fetch(`${path}${query}`, {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${writeToken}` },
+			body: 'not a map',
+		});
+		expect(notJson.status).toBe(400);
+
+		// The project's id works too, and the list answers to a read token.
+		const list = await SELF.fetch(
+			`http://localhost/api/0/projects/sentinel/${project.id}/sourcemaps?release=shop%405.0.0`,
+			{ headers: { Authorization: `Bearer ${readToken}` } },
+		);
+		expect(list.status).toBe(200);
+		const { sourceMaps } = (await list.json()) as { sourceMaps: Array<{ fileUrl: string }> };
+		expect(sourceMaps.map((m) => m.fileUrl).sort()).toEqual(['~/assets/app.v2.min.js', V1].sort());
+
+		const event = await stored(await send(V1, 1, 'shop@5.0.0'));
+		expect(top(event.event)).toMatchObject({ filename: 'checkout.ts', lineno: 6 });
+	});
+
+	it('makes room in a full quota by dropping the oldest release, and refuses one release filling it', async () => {
+		const own = await createTestProject(token, { name: 'Source Maps Quota' });
+		const tiny = '{"version":3,"sources":[],"mappings":""}';
+		const put = (release: string, fileUrl: string) =>
+			authFetch(token, `http://localhost/api/projects/${own.slug}/sourcemaps`, {
+				method: 'POST',
+				body: JSON.stringify({ release, fileUrl, content: tiny }),
+			});
+		for (let i = 0; i < 100; i++) expect((await put('old@1', `~/a${i}.js`)).status).toBe(200);
+		for (let i = 0; i < 100; i++) expect((await put('new@2', `~/b${i}.js`)).status).toBe(200);
+
+		// Full: a third release pushes out the oldest map of another release.
+		expect((await put('next@3', '~/c.js')).status).toBe(200);
+		const list = async (release: string) => {
+			const response = await authFetch(
+				token,
+				`http://localhost/api/projects/${own.slug}/sourcemaps?release=${release}`,
+			);
+			return ((await response.json()) as { sourceMaps: Array<{ fileUrl: string }> }).sourceMaps;
+		};
+		const old = await list('old@1');
+		expect(old).toHaveLength(99);
+		expect(old.map((m) => m.fileUrl)).not.toContain('~/a0.js');
+		expect(await list('next@3')).toHaveLength(1);
+
+		// Replacing a stored map never counts.
+		expect((await put('new@2', '~/b0.js')).status).toBe(200);
+
+		// One release with the whole quota: nothing else to drop.
+		const solo = await createTestProject(token, { name: 'Source Maps Solo' });
+		const putSolo = (fileUrl: string) =>
+			authFetch(token, `http://localhost/api/projects/${solo.slug}/sourcemaps`, {
+				method: 'POST',
+				body: JSON.stringify({ release: 'big@1', fileUrl, content: tiny }),
+			});
+		for (let i = 0; i < 200; i++) expect((await putSolo(`~/s${i}.js`)).status).toBe(200);
+		const refused = await putSolo('~/s200.js');
+		expect(refused.status).toBe(400);
+		expect(await refused.json()).toMatchObject({ error: 'quota_exceeded' });
+	});
 });

@@ -64,6 +64,8 @@ const REPROCESS_EVENTS_PER_ISSUE = 20;
 const REPROCESS_MAX_EVENT_CHARS = 1_500_000;
 /** Recent events of a release mapped again after one of its source maps is uploaded (WM5). */
 const SOURCEMAP_REPROCESS_EVENTS = 100;
+/** Source maps kept per project; past it the oldest maps of other releases make room. */
+const SOURCE_MAP_QUOTA = 200;
 
 /** Cached Symbolicator answers kept per project (lib/symbolication-cache.ts). */
 const SYMBOLICATION_CACHE_MAX_ENTRIES = 2000;
@@ -3833,18 +3835,37 @@ export class ProjectState extends DurableObject<Env> {
 		const size = new TextEncoder().encode(content).length;
 
 		// Per-project quota: unbounded uploads are a storage-exhaustion vector
-		// (upserts on the same release/fileUrl replace rather than count)
+		// (upserts on the same release/fileUrl replace rather than count). CI
+		// uploads every release, so a full quota makes room by dropping the
+		// oldest maps of other releases; only one release filling it is refused.
 		const existing = this.sql
 			.exec('SELECT id FROM source_maps WHERE release = ? AND file_url = ?', release, fileUrl)
 			.toArray();
 		if (existing.length === 0) {
 			const countRows = this.sql.exec('SELECT COUNT(*) as count FROM source_maps').toArray();
 			const count = countRows.length > 0 ? (countRows[0].count as number) : 0;
-			if (count >= 200) {
-				return this.jsonResponse(
-					{ error: 'quota_exceeded', message: 'Source map quota (200) exceeded for this project' },
-					400,
-				);
+			if (count >= SOURCE_MAP_QUOTA) {
+				const evicted = this.sql
+					.exec(
+						`SELECT id, release FROM source_maps WHERE release != ?
+						 ORDER BY created_at ASC, rowid ASC LIMIT ?`,
+						release,
+						count - SOURCE_MAP_QUOTA + 1,
+					)
+					.toArray();
+				if (evicted.length < count - SOURCE_MAP_QUOTA + 1) {
+					return this.jsonResponse(
+						{
+							error: 'quota_exceeded',
+							message: `Source map quota (${SOURCE_MAP_QUOTA}) exceeded by this release alone`,
+						},
+						400,
+					);
+				}
+				for (const row of evicted) {
+					this.sql.exec('DELETE FROM source_maps WHERE id = ?', row.id as string);
+					this.sourceMaps.invalidate(row.release as string);
+				}
 			}
 		}
 

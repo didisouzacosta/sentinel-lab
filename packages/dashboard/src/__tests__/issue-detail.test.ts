@@ -193,3 +193,61 @@ describe('issue detail component stack (Sentinel JS /react)', () => {
 		}
 	});
 });
+
+describe('issue detail source maps', () => {
+	const minified = [
+		{
+			filename: 'https://shop.example/assets/app.min.js',
+			function: 'm',
+			lineno: 1,
+			colno: 565,
+			in_app: true,
+		},
+	];
+	const resolveCalls = () => mockApi.calls.filter((c) => c.url.includes('/sourcemaps/resolve'));
+
+	it('does not resolve again in the browser what the server already mapped', async () => {
+		mockApi.calls.length = 0;
+		await mountIssueDetail([
+			makeEvent({
+				release: 'shop@1.0.0',
+				exception: {
+					values: [
+						{
+							type: 'RangeError',
+							value: 'Unknown coupon',
+							stacktrace: {
+								frames: [
+									{
+										filename: 'checkout.ts',
+										function: 'applyCoupon',
+										lineno: 6,
+										colno: 9,
+										in_app: true,
+									},
+								],
+							},
+							raw_stacktrace: { frames: minified },
+						},
+					],
+				},
+			}),
+		]);
+		expect(resolveCalls()).toEqual([]);
+	});
+
+	it('still resolves older events that came without server-side mapping', async () => {
+		mockApi.calls.length = 0;
+		await mountIssueDetail([
+			makeEvent({
+				release: 'shop@1.0.0',
+				exception: {
+					values: [
+						{ type: 'RangeError', value: 'Unknown coupon', stacktrace: { frames: minified } },
+					],
+				},
+			}),
+		]);
+		expect(resolveCalls().length).toBeGreaterThan(0);
+	});
+});

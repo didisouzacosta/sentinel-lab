@@ -112,6 +112,27 @@ describe('platform catalog', () => {
 		}
 	});
 
+	it('web and Workers guides upload source maps through the token API, never with a credential', () => {
+		for (const id of ['browser', 'react', 'astro', 'cloudflare-workers'] as const) {
+			const step = getPlatform(id)
+				.steps({ dsn: DSN, project: 'shop' })
+				.find((s) => /source map/i.test(s.title));
+			expect(step, id).toBeDefined();
+			const code = step?.code ?? '';
+			expect(code, id).toContain('SENTINEL_URL=https://sentinel.example.com');
+			expect(code, id).toContain(
+				'"$SENTINEL_URL/api/0/projects/sentinel/shop/sourcemaps/?release=$RELEASE&fileUrl=',
+			);
+			expect(code, id).toContain('Bearer $SENTINEL_AUTH_TOKEN');
+			expect(code, id).toContain('--data-binary');
+			expect(code, id).not.toMatch(/wst_/);
+		}
+		const worker = getPlatform('cloudflare-workers').steps({ dsn: DSN });
+		expect(worker.map((s) => s.code).join('\n')).toContain('release: env.RELEASE');
+		expect(worker.at(-1)?.code).toContain('fileUrl=index.js');
+		expect(worker.at(-1)?.code).toContain('<project-slug>');
+	});
+
 	it('maps stored project platforms to a guide', () => {
 		const cases: Array<[string | null | undefined, string]> = [
 			[undefined, 'browser'],
