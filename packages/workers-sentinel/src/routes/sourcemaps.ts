@@ -1,5 +1,5 @@
 import { type Context, Hono } from 'hono';
-import { requireProjectManager } from '../lib/project-access';
+import { canManageProject, requireProjectManager } from '../lib/project-access';
 import type { AuthContext, Env, Project } from '../types';
 import { compatAccess } from './debug-files';
 
@@ -49,7 +49,7 @@ sourcemapRoutes.post('/:slug/sourcemaps', async (c) => {
 		return projectResult;
 	}
 
-	const { project } = projectResult;
+	const { project, memberRole } = projectResult;
 	const body = await c.req.json<{ release: string; fileUrl: string; content: string }>();
 
 	const projectStateId = c.env.PROJECT_STATE.idFromName(project.id);
@@ -63,6 +63,7 @@ sourcemapRoutes.post('/:slug/sourcemaps', async (c) => {
 				release: body.release,
 				fileUrl: body.fileUrl,
 				content: body.content,
+				mayEvict: canManageProject(memberRole),
 			}),
 		}),
 	);
@@ -174,12 +175,63 @@ sourcemapRoutes.delete('/:slug/sourcemaps/:id', async (c) => {
  * (non-GET needs the `write` scope). The project is its slug or id.
  *
  * The upload takes either the JSON body of the dashboard route
- * (`{release, fileUrl, content}`) or the map itself as the body, with
- * `release` and `fileUrl` in the query, for `curl --data-binary @app.js.map`.
+ * (`{release, fileUrl, content}`, Content-Type application/json) or the map
+ * itself as the body (any other type), with `release` and `fileUrl` in the
+ * query, for `curl --data-binary @app.js.map`.
  */
 export const sourcemapCompatRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 const COMPAT_PATH = '/projects/:org/:project/sourcemaps';
+/** Largest body read: a 5 MB map, or the JSON envelope around one (escaping can grow it). */
+const MAX_UPLOAD_BODY_BYTES = 12 * 1024 * 1024;
+
+/** The body as text, or null past `max` bytes (stops reading there, whatever Content-Length says). */
+async function readCapped(request: Request, max: number): Promise<string | null> {
+	const declared = Number(request.headers.get('Content-Length') ?? '0');
+	if (declared > max) return null;
+	if (!request.body) return '';
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let seen = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		seen += value.length;
+		if (seen > max) {
+			await reader.cancel();
+			return null;
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(seen);
+	let at = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, at);
+		at += chunk.length;
+	}
+	return new TextDecoder().decode(bytes);
+}
+
+/**
+ * A query value as sent, with `+` kept: CI scripts put a release such as
+ * `app@1.2.0+build.7` in the URL unencoded, and form decoding would turn
+ * its `+` into a space.
+ */
+function rawQuery(url: string, name: string): string {
+	const query = url.split('#')[0]?.split('?')[1] ?? '';
+	for (const pair of query.split('&')) {
+		const at = pair.indexOf('=');
+		const key = at === -1 ? pair : pair.slice(0, at);
+		if (key !== name) continue;
+		const value = at === -1 ? '' : pair.slice(at + 1);
+		try {
+			return decodeURIComponent(value);
+		} catch {
+			return value;
+		}
+	}
+	return '';
+}
 
 function projectStateOf(c: AppContext, project: Project) {
 	return c.env.PROJECT_STATE.get(c.env.PROJECT_STATE.idFromName(project.id));
@@ -189,13 +241,18 @@ async function compatUpload(c: AppContext): Promise<Response> {
 	const access = await compatAccess(c, c.req.param('project') as string);
 	if (access instanceof Response) return access;
 
-	let release = c.req.query('release') ?? '';
-	let fileUrl = c.req.query('fileUrl') ?? '';
+	let release = rawQuery(c.req.url, 'release');
+	let fileUrl = rawQuery(c.req.url, 'fileUrl');
+	const text = await readCapped(c.req.raw, MAX_UPLOAD_BODY_BYTES);
+	if (text === null) {
+		return c.json({ error: 'content_too_large', message: 'A source map may have up to 5 MB' }, 413);
+	}
 	let content: string;
-	if ((c.req.header('Content-Type') ?? '').includes('application/json') && !fileUrl) {
+	// The Content-Type alone decides: JSON is the dashboard route's envelope, anything else the map.
+	if ((c.req.header('Content-Type') ?? '').includes('application/json')) {
 		let body: unknown;
 		try {
-			body = await c.req.json();
+			body = JSON.parse(text);
 		} catch {
 			return c.json({ error: 'invalid_json', message: 'The body is not JSON' }, 400);
 		}
@@ -204,15 +261,20 @@ async function compatUpload(c: AppContext): Promise<Response> {
 		fileUrl = typeof fields.fileUrl === 'string' ? fields.fileUrl : '';
 		content = typeof fields.content === 'string' ? fields.content : '';
 	} else {
-		// Any Content-Type (curl --data-binary sends a form type): the bytes are the map.
-		content = new TextDecoder().decode(await c.req.arrayBuffer());
+		// Any other Content-Type (curl --data-binary sends a form type): the bytes are the map.
+		content = text;
 	}
 
 	const response = await projectStateOf(c, access.project).fetch(
 		new Request('http://internal/sourcemaps/upload', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ release, fileUrl, content }),
+			body: JSON.stringify({
+				release,
+				fileUrl,
+				content,
+				mayEvict: canManageProject(access.memberRole),
+			}),
 		}),
 	);
 	return c.json(await response.json(), response.status as 200 | 400);

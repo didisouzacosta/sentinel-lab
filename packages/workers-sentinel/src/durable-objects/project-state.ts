@@ -64,7 +64,9 @@ const REPROCESS_EVENTS_PER_ISSUE = 20;
 const REPROCESS_MAX_EVENT_CHARS = 1_500_000;
 /** Recent events of a release mapped again after one of its source maps is uploaded (WM5). */
 const SOURCEMAP_REPROCESS_EVENTS = 100;
-/** Source maps kept per project; past it the oldest maps of other releases make room. */
+/** Stored event text parsed by one such pass, at most (it runs inside the upload request). */
+const SOURCEMAP_REPROCESS_MAX_CHARS = 20_000_000;
+/** Source maps kept per project; past it the oldest releases' maps make room (owners/admins). */
 const SOURCE_MAP_QUOTA = 200;
 
 /** Cached Symbolicator answers kept per project (lib/symbolication-cache.ts). */
@@ -3808,10 +3810,12 @@ export class ProjectState extends DurableObject<Env> {
 	}
 
 	private async handleUploadSourceMap(request: Request): Promise<Response> {
-		const { release, fileUrl, content } = (await request.json()) as {
+		const { release, fileUrl, content, mayEvict } = (await request.json()) as {
 			release: string;
 			fileUrl: string;
 			content: string;
+			/** Owners/admins only: a full quota may drop other releases' maps (members cannot delete maps). */
+			mayEvict?: boolean;
 		};
 
 		if (!release || release.length > 200) {
@@ -3836,8 +3840,10 @@ export class ProjectState extends DurableObject<Env> {
 
 		// Per-project quota: unbounded uploads are a storage-exhaustion vector
 		// (upserts on the same release/fileUrl replace rather than count). CI
-		// uploads every release, so a full quota makes room by dropping the
-		// oldest maps of other releases; only one release filling it is refused.
+		// uploads every release, so an owner's or admin's upload into a full
+		// quota drops the oldest whole releases; members get quota_exceeded
+		// (they cannot delete maps), and one release filling it is refused.
+		let evictedReleases: string[] = [];
 		const existing = this.sql
 			.exec('SELECT id FROM source_maps WHERE release = ? AND file_url = ?', release, fileUrl)
 			.toArray();
@@ -3845,15 +3851,32 @@ export class ProjectState extends DurableObject<Env> {
 			const countRows = this.sql.exec('SELECT COUNT(*) as count FROM source_maps').toArray();
 			const count = countRows.length > 0 ? (countRows[0].count as number) : 0;
 			if (count >= SOURCE_MAP_QUOTA) {
-				const evicted = this.sql
+				if (mayEvict !== true) {
+					return this.jsonResponse(
+						{
+							error: 'quota_exceeded',
+							message: `Source map quota (${SOURCE_MAP_QUOTA}) exceeded; a project owner or admin can upload (the oldest releases' maps make room) or delete maps`,
+						},
+						400,
+					);
+				}
+				// Whole releases, oldest first (by their newest map): a half-mapped release is worse
+				// than an unmapped one.
+				const releases = this.sql
 					.exec(
-						`SELECT id, release FROM source_maps WHERE release != ?
-						 ORDER BY created_at ASC, rowid ASC LIMIT ?`,
+						`SELECT release, COUNT(*) AS n FROM source_maps WHERE release != ?
+						 GROUP BY release ORDER BY MAX(created_at) ASC, MAX(rowid) ASC`,
 						release,
-						count - SOURCE_MAP_QUOTA + 1,
 					)
 					.toArray();
-				if (evicted.length < count - SOURCE_MAP_QUOTA + 1) {
+				const evict: string[] = [];
+				let left = count;
+				for (const row of releases) {
+					if (left < SOURCE_MAP_QUOTA) break;
+					evict.push(String(row.release));
+					left -= Number(row.n);
+				}
+				if (left >= SOURCE_MAP_QUOTA) {
 					return this.jsonResponse(
 						{
 							error: 'quota_exceeded',
@@ -3862,10 +3885,11 @@ export class ProjectState extends DurableObject<Env> {
 						400,
 					);
 				}
-				for (const row of evicted) {
-					this.sql.exec('DELETE FROM source_maps WHERE id = ?', row.id as string);
-					this.sourceMaps.invalidate(row.release as string);
+				for (const old of evict) {
+					this.sql.exec('DELETE FROM source_maps WHERE release = ?', old);
+					this.sourceMaps.invalidate(old);
 				}
+				evictedReleases = evict;
 			}
 		}
 
@@ -3885,11 +3909,12 @@ export class ProjectState extends DurableObject<Env> {
 			size,
 		);
 
-		this.sourceMaps.invalidate(release);
-		const reprocessed = this.reprocessForSourceMaps(release);
+		this.sourceMaps.invalidate(release, fileUrl);
+		const reprocessed = this.reprocessForSourceMaps(release, fileUrl);
 		return this.jsonResponse({
 			sourceMap: { id, release, fileUrl, createdAt: now, size },
 			reprocessed,
+			...(evictedReleases.length > 0 ? { evictedReleases } : {}),
 		});
 	}
 
@@ -3911,7 +3936,10 @@ export class ProjectState extends DurableObject<Env> {
 	 * mapped fingerprint at that issue so new events keep landing there.
 	 * Returns how many events changed.
 	 */
-	private reprocessForSourceMaps(release: string): number {
+	private reprocessForSourceMaps(release: string, fileUrl: string): number {
+		// Only events that mention the uploaded file (its name is in a frame, received or mapped):
+		// a CI loop uploads one map per chunk, and each upload need not touch the others' events.
+		const fileName = fileUrl.replace(/[?#].*$/, '').slice(fileUrl.lastIndexOf('/') + 1);
 		const rows = this.sql
 			.exec(
 				'SELECT id, issue_id, data FROM events WHERE release = ? ORDER BY received_at DESC LIMIT ?',
@@ -3920,13 +3948,19 @@ export class ProjectState extends DurableObject<Env> {
 			)
 			.toArray();
 		let updated = 0;
+		let budget = SOURCEMAP_REPROCESS_MAX_CHARS;
 		try {
 			this.ctx.storage.transactionSync(() => {
 				const newestMapped = new Map<string, SentryEvent>();
 				for (const row of rows) {
+					const stored = String(row.data);
+					if (fileName && !stored.includes(fileName)) continue;
+					// The whole pass runs inside the upload request: bound its parsing work.
+					budget -= stored.length;
+					if (budget < 0) break;
 					let data: SentryEvent;
 					try {
-						data = JSON.parse(String(row.data)) as SentryEvent;
+						data = JSON.parse(stored) as SentryEvent;
 					} catch {
 						continue;
 					}

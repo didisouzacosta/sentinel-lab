@@ -21,8 +21,14 @@ export interface SourceMapStore {
 	load(release: string, fileUrl: string): string | null;
 }
 
-/** Parsed maps kept in memory, by text size (parsing costs CPU). */
-export const SOURCE_MAP_CACHE_BYTES = 32 * 1024 * 1024;
+/**
+ * Parsed maps kept in memory (parsing costs CPU), by estimated memory: a
+ * parsed TraceMap plus its split sources takes about 6–7 times the JSON
+ * text (measured on a 1.2 MB Vite map), and the Durable Object has 128 MB.
+ */
+export const SOURCE_MAP_CACHE_BYTES = 48 * 1024 * 1024;
+/** Estimated memory of a parsed map per character of its JSON. */
+export const PARSED_MAP_MEMORY_FACTOR = 7;
 /** Releases whose file lists are kept in memory. */
 const RELEASES_CACHED = 200;
 /** Frames looked at per event (all stack traces together). */
@@ -76,7 +82,7 @@ export class SourceMapCache {
 				map = null;
 			}
 		}
-		const size = content?.length ?? 0;
+		const size = (content?.length ?? 0) * PARSED_MAP_MEMORY_FACTOR;
 		this.maps.set(key, { map, size });
 		this.bytes += size;
 		for (const [oldKey, old] of this.maps) {
@@ -87,12 +93,15 @@ export class SourceMapCache {
 		return map;
 	}
 
-	/** Forgets a release's file list and its maps (after an upload or a delete). */
-	invalidate(release: string): void {
+	/**
+	 * Forgets a release's file list and its parsed maps (after an upload or a
+	 * delete); with `fileUrl`, only that map.
+	 */
+	invalidate(release: string, fileUrl?: string): void {
 		this.files.delete(release);
 		const prefix = `${release}\u0000`;
 		for (const [key, entry] of this.maps) {
-			if (key.startsWith(prefix)) {
+			if (fileUrl === undefined ? key.startsWith(prefix) : key === `${prefix}${fileUrl}`) {
 				this.maps.delete(key);
 				this.bytes -= entry.size;
 			}
@@ -109,7 +118,7 @@ function withoutQuery(path: string): string {
  * The `file_url` values a frame's file may be stored under, best first:
  * the exact URL; `~/` + its path (any host, Sentry's convention); for a
  * file that is not a URL (Workers: `index.js`), the name with and without
- * a leading slash, then the file name alone.
+ * a leading slash, then (for `~/…` paths only) the file name alone.
  */
 export function fileUrlCandidates(path: string): string[] {
 	const clean = withoutQuery(path.trim());
@@ -121,9 +130,11 @@ export function fileUrlCandidates(path: string): string[] {
 	} else {
 		const bare = clean.replace(/^\/+/, '');
 		candidates.push(bare, `/${bare}`, `~/${bare}`);
-		// Last: the file name alone. A Worker's frames name the bundle `index.js` once deployed,
-		// but carry its build path under `wrangler dev` (`~/app/dist/index.js`).
-		candidates.push(basename(bare));
+		// Last, for a path under the home folder (the SDK writes it as `~/…`): the file name
+		// alone. A deployed Worker's frames name the bundle `index.js`, but `wrangler dev` gives
+		// its build path (`~/app/dist/index.js`). Server paths (`/srv/…`, relative to the app)
+		// never fall back, so they cannot pick up another program's `index.js` map.
+		if (bare.startsWith('~/')) candidates.push(basename(bare));
 	}
 	return [...new Set(candidates)];
 }

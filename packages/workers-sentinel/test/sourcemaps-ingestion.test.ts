@@ -2,7 +2,7 @@ import { SELF } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import mapV1 from './fixtures/sourcemaps/app.v1.min.js.map?raw';
 import mapV2 from './fixtures/sourcemaps/app.v2.min.js.map?raw';
-import { authFetch, createTestProject, createTestUser, waitFor } from './utils';
+import { adminFetch, authFetch, createTestProject, createTestUser, waitFor } from './utils';
 
 /**
  * WM5: source maps applied at ingestion (docs/plano-source-maps-servidor.md),
@@ -262,21 +262,76 @@ describe('source maps applied at ingestion (WM5)', () => {
 
 		const event = await stored(await send(V1, 1, 'shop@5.0.0'));
 		expect(top(event.event)).toMatchObject({ filename: 'checkout.ts', lineno: 6 });
+
+		// The MCP reads the mapped issue (criterion 3).
+		const mcp = await SELF.fetch('http://localhost/mcp', {
+			method: 'POST',
+			headers: {
+				Authorization: `Bearer ${readToken}`,
+				'Content-Type': 'application/json',
+				Accept: 'application/json, text/event-stream',
+			},
+			body: JSON.stringify({
+				jsonrpc: '2.0',
+				id: 1,
+				method: 'tools/call',
+				params: {
+					name: 'get_issue',
+					arguments: { project: project.slug, issue_id: event.issueId },
+				},
+			}),
+		});
+		const answer = await mcp.text();
+		expect(answer).toContain('checkout.ts');
+		expect(answer).not.toContain('app.v1.min.js:1:565');
+
+		// An unencoded `+` (semver build metadata) stays a `+`.
+		const plus = await SELF.fetch(
+			`${path}?release=shop@5.0.0+build.7&fileUrl=${encodeURIComponent(V1)}`,
+			{ method: 'POST', headers: { Authorization: `Bearer ${writeToken}` }, body: mapV1 },
+		);
+		expect(plus.status).toBe(200);
+		expect(await plus.json()).toMatchObject({ sourceMap: { release: 'shop@5.0.0+build.7' } });
+
+		// The body is not read past the cap.
+		const huge = await SELF.fetch(`${path}${query}`, {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${writeToken}` },
+			body: 'x'.repeat(13 * 1024 * 1024),
+		});
+		expect(huge.status).toBe(413);
 	});
 
-	it('makes room in a full quota by dropping the oldest release, and refuses one release filling it', async () => {
+	it('makes room in a full quota by dropping the oldest whole release (owners only), and refuses one release filling it', async () => {
 		const own = await createTestProject(token, { name: 'Source Maps Quota' });
 		const tiny = '{"version":3,"sources":[],"mappings":""}';
-		const put = (release: string, fileUrl: string) =>
-			authFetch(token, `http://localhost/api/projects/${own.slug}/sourcemaps`, {
+		const put = (release: string, fileUrl: string, as = token) =>
+			authFetch(as, `http://localhost/api/projects/${own.slug}/sourcemaps`, {
 				method: 'POST',
 				body: JSON.stringify({ release, fileUrl, content: tiny }),
 			});
 		for (let i = 0; i < 100; i++) expect((await put('old@1', `~/a${i}.js`)).status).toBe(200);
 		for (let i = 0; i < 100; i++) expect((await put('new@2', `~/b${i}.js`)).status).toBe(200);
 
-		// Full: a third release pushes out the oldest map of another release.
-		expect((await put('next@3', '~/c.js')).status).toBe(200);
+		// A plain member cannot delete maps, so cannot make room either.
+		const member = await createTestUser({
+			email: `sourcemaps-member-${Date.now()}@example.com`,
+			password: 'testpassword123',
+			name: 'Source Maps Member',
+		});
+		const add = await adminFetch(`http://localhost/api/admin/projects/${own.id}/members`, {
+			method: 'POST',
+			body: JSON.stringify({ email: member.email, role: 'member' }),
+		});
+		expect(add.ok).toBe(true);
+		const refusedMember = await put('next@3', '~/c.js', member.token as string);
+		expect(refusedMember.status).toBe(400);
+		expect(await refusedMember.json()).toMatchObject({ error: 'quota_exceeded' });
+
+		// The owner: the oldest release goes as a whole.
+		const made = await put('next@3', '~/c.js');
+		expect(made.status).toBe(200);
+		expect(await made.json()).toMatchObject({ evictedReleases: ['old@1'] });
 		const list = async (release: string) => {
 			const response = await authFetch(
 				token,
@@ -284,9 +339,8 @@ describe('source maps applied at ingestion (WM5)', () => {
 			);
 			return ((await response.json()) as { sourceMaps: Array<{ fileUrl: string }> }).sourceMaps;
 		};
-		const old = await list('old@1');
-		expect(old).toHaveLength(99);
-		expect(old.map((m) => m.fileUrl)).not.toContain('~/a0.js');
+		expect(await list('old@1')).toHaveLength(0);
+		expect(await list('new@2')).toHaveLength(100);
 		expect(await list('next@3')).toHaveLength(1);
 
 		// Replacing a stored map never counts.

@@ -111,7 +111,7 @@ Workers Sentinel gives you a private, self-hosted error tracking solution with a
 - **🔔 Webhook Notifications**: Get notified when new issues are detected via Slack, Discord, or any HTTP endpoint
 - **⚡ Rate Limiting**: Configurable per-project event quotas to prevent runaway error loops from overwhelming the system
 - **🗑️ Data Retention**: Configurable per-project retention policies with automatic cleanup
-- **🗺️ Source Maps**: Upload source maps per release (curl, MCP or dashboard) and events are stored with the original files, lines and code, so issues group by your source and every reader (dashboard, MCP, Slack, Kaneo, webhook) sees it
+- **🗺️ Source Maps**: Upload source maps per release (curl, MCP or dashboard) and events are stored with the original files, lines and code, so issues group by your source and the dashboard, MCP, Slack, Kaneo and webhook show it
 - **📎 Attachments**: Store attachment payloads up to 21 MiB per envelope in Cloudflare R2 — binary supported, downloads with `Range` support, and a Sentry-compatible `/api/0` read surface for event attachments
 - **🚫 Inbound Filters**: Drop noisy events before storage with server-side filters (message, exception type, IP address, release, environment)
 
@@ -346,7 +346,7 @@ for map in $(find "$DIR" -name "*.js.map"); do
 done
 ```
 
-The same endpoint takes the JSON body of `POST /api/projects/{slug}/sourcemaps` (`{"release", "fileUrl", "content"}`), and `GET` lists the maps (`?release=` optional). Agents use the MCP tools `upload_source_map` and `list_source_maps`. Cloudflare Workers: deploy with `npx wrangler deploy --outdir dist --var RELEASE:$RELEASE` and upload `dist/index.js.map` with `fileUrl=index.js` (Cloudflare's own source maps remap only its logs, never `error.stack` inside the Worker). Limits: 5 MB per map and 200 per project; when full, the oldest maps of other releases make room.
+The same endpoint takes the JSON body of `POST /api/projects/{slug}/sourcemaps` (`{"release", "fileUrl", "content"}`), and `GET` lists the maps (`?release=` optional). Agents use the MCP tools `upload_source_map` and `list_source_maps`. Cloudflare Workers: deploy with `npx wrangler deploy --outdir dist --var RELEASE:$RELEASE` and upload `dist/index.js.map` with `fileUrl=index.js` (Cloudflare's own source maps remap only its logs, never `error.stack` inside the Worker). Limits: 5 MB per map and 200 per project; when full, an owner's or admin's upload drops the oldest releases' maps (whole releases, listed as `evictedReleases`), while a member's is refused. Events re-mapped after an upload are fixed in place, but alerts already sent (Slack, Kaneo, webhook) keep the minified frames. Releases with `&`, `#` or spaces need URL encoding in the query (`+` is kept as is).
 
 ## MCP (AI agents)
 

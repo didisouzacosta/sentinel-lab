@@ -198,7 +198,7 @@ describe('applySourceMaps', () => {
 describe('SourceMapCache', () => {
 	it('parses a map once, evicts by size and forgets a release on invalidate', () => {
 		const s = store({ a: { [V1]: mapV1 }, b: { [V1]: mapV1 } });
-		const cache = new SourceMapCache(s, mapV1.length + 10);
+		const cache = new SourceMapCache(s, (mapV1.length + 10) * 7);
 		cache.get('a', V1);
 		cache.get('a', V1);
 		expect(s.loads).toBe(1);
@@ -208,6 +208,13 @@ describe('SourceMapCache', () => {
 		cache.invalidate('a');
 		cache.get('a', V1);
 		expect(s.loads).toBe(4);
+		// A file-scoped invalidate keeps the release's other maps.
+		cache.invalidate('a', V2);
+		cache.get('a', V1);
+		expect(s.loads).toBe(4);
+		cache.invalidate('a', V1);
+		cache.get('a', V1);
+		expect(s.loads).toBe(5);
 	});
 });
 
@@ -216,6 +223,8 @@ describe('helpers', () => {
 		expect(fileUrlCandidates(`${V1}?v=2`)).toEqual([V1, '~/assets/app.v1.min.js']);
 		expect(fileUrlCandidates('index.js')).toEqual(['index.js', '/index.js', '~/index.js']);
 		expect(fileUrlCandidates('/index.js')).toEqual(['/index.js', 'index.js', '~/index.js']);
+		expect(fileUrlCandidates('/srv/api/dist/index.js')).not.toContain('index.js');
+		expect(fileUrlCandidates('dist/index.js')).not.toContain('index.js');
 		expect(fileUrlCandidates('~/app/dist/index.js')).toEqual([
 			'~/app/dist/index.js',
 			'/~/app/dist/index.js',
