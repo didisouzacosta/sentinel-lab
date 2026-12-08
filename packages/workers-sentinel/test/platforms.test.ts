@@ -32,6 +32,7 @@ describe('platform catalog', () => {
 		for (const id of [
 			'browser',
 			'react',
+			'react-native',
 			'astro',
 			'node',
 			'cloudflare-workers',
@@ -50,7 +51,15 @@ describe('platform catalog', () => {
 		// Bun is not tested (D15); the others are.
 		expect(getPlatform('bun').support).toBe('protocol');
 		expect(getPlatform('bun').summary).toMatch(/not tested/i);
-		for (const id of ['browser', 'react', 'astro', 'node', 'cloudflare-workers', 'deno'] as const) {
+		for (const id of [
+			'browser',
+			'react',
+			'react-native',
+			'astro',
+			'node',
+			'cloudflare-workers',
+			'deno',
+		] as const) {
 			expect(getPlatform(id).support, id).toBe('verified');
 		}
 	});
@@ -59,6 +68,7 @@ describe('platform catalog', () => {
 		expect(PLATFORMS.map((p) => p.id)).toEqual([
 			'browser',
 			'react',
+			'react-native',
 			'node',
 			'cloudflare-workers',
 			'astro',
@@ -133,13 +143,34 @@ describe('platform catalog', () => {
 		expect(worker.at(-1)?.code).toContain('<project-slug>');
 	});
 
+	it('React Native / Expo: the Expo package with the plugin, consent and the upload command', () => {
+		const guide = getPlatform('react-native');
+		const code = guide
+			.steps({ dsn: DSN, project: 'shop-app' })
+			.map((s) => s.code)
+			.join('\n');
+		expect(code).toContain(
+			'npx expo install @didisouzacosta/sentinel-expo @didisouzacosta/sentinel',
+		);
+		expect(code).toContain(
+			`["@didisouzacosta/sentinel-expo", { "dsn": "${DSN}", "project": "shop-app" }]`,
+		);
+		expect(code).toContain('Sentinel.grantConsent()');
+		expect(code).toContain('npx sentinel-expo upload-sourcemaps');
+		expect(code).toContain('@didisouzacosta/sentinel/react-native');
+		expect(code).not.toMatch(/wst_[a-z0-9]/i);
+		expect(guide.browser).toBe(false);
+		expect(guide.notes.join(' ')).toMatch(/SentinelKit/);
+	});
+
 	it('maps stored project platforms to a guide', () => {
 		const cases: Array<[string | null | undefined, string]> = [
 			[undefined, 'browser'],
 			['javascript', 'browser'],
 			['javascript-react', 'react'],
 			['javascript-react-router', 'react'],
-			['react-native', 'envelope'],
+			['react-native', 'react-native'],
+			['expo', 'react-native'],
 			['javascript-vue', 'browser'],
 			['javascript-astro', 'astro'],
 			['node', 'node'],

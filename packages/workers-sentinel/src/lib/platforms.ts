@@ -7,7 +7,7 @@
  *
  * Sentinel speaks the Sentry ingestion protocol, so every entry is "an SDK
  * pointed at the Sentinel DSN". The catalog lists only SDKs Sentinel
- * maintains (Sentinel JS, SentinelKit) plus a hand-built envelope. Apps
+ * maintains (Sentinel JS, its Expo package, SentinelKit) plus a hand-built envelope. Apps
  * on any other Sentry SDK keep sending (ingestion accepts every client),
  * but have no guide.
  */
@@ -15,6 +15,7 @@
 export type PlatformId =
 	| 'browser'
 	| 'react'
+	| 'react-native'
 	| 'node'
 	| 'cloudflare-workers'
 	| 'astro'
@@ -121,6 +122,8 @@ const SENTINELKIT_URL = 'https://github.com/didisouzacosta/sentinel-ios';
 /** Sentinel's own JavaScript SDK (browsers, Node, Deno, Cloudflare Workers, Hono): npm and JSR, no dependencies. */
 const SENTINEL_JS_PACKAGE = '@didisouzacosta/sentinel';
 const SENTINEL_JS_URL = 'https://github.com/didisouzacosta/sentinel-js';
+/** Sentinel JS's Expo package (config plugin, file storage, source map upload). */
+const SENTINEL_EXPO_PACKAGE = '@didisouzacosta/sentinel-expo';
 const SENTINEL_JS_PRIVACY =
 	'Private by default: no request body or IP, request headers from an allowlist, secret query values masked, the user only by id.';
 
@@ -238,7 +241,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			'React 18 has no root handlers for these: errors nobody caught still arrive through the browser SDK (without the component stack), but only Sentinel’s <ErrorBoundary> reports what a boundary catches. In development builds React 18 also replays each failing render, so you may see two or three extra events per error there.',
 			'Each event carries the component stack (contexts.react), shown on the issue page next to the stack trace.',
 			SOURCE_MAP_NOTE,
-			'React Native is not covered by this guide.',
+			'React Native and Expo have their own guide.',
 			`Docs: ${SENTINEL_JS_URL}`,
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
@@ -278,6 +281,71 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 				title: 'Send a test event',
 				description: 'It shows up under Issues in a few seconds.',
 				language: 'main.tsx',
+				code: 'Sentinel.capture({ message: "Hello from Sentinel JS", level: "info" });',
+			},
+		],
+	},
+	{
+		id: 'react-native',
+		name: 'React Native / Expo',
+		summary:
+			'Expo and React Native apps (Hermes) with Sentinel JS, our own SDK: JavaScript errors and unhandled promise rejections, a queue kept across a crash, and source maps uploaded without sentry-cli.',
+		projectPlatform: 'react-native',
+		support: 'verified',
+		verifiedBy:
+			'the worker’s contract test with the Sentinel JS React Native envelope (a fatal Hermes error from an iOS release build), mapped with a composed map uploaded the way npx sentinel-expo upload-sourcemaps does; Sentinel JS tests of the /react-native entry and the Expo package (config plugin on the Expo 58 template project)',
+		browser: false,
+		notes: [
+			'The DSN is public by design: it can only send events, never read them. Never put an API token in an app.',
+			'Nothing is sent until Sentinel.grantConsent() (consent defaults to required on mobile). Pass consent: "notRequired" if your app relies on another legal basis.',
+			'A fatal error is saved before React Native ends the app and sent within 2 s, or on the next launch. The queue (30 events, 1 MiB) lives in a file with the Expo package, or in the storage you pass (AsyncStorage, MMKV).',
+			'Unhandled promise rejections are captured in release builds too (Hermes only; JSC apps get none).',
+			'Native crashes (Objective-C, Swift, Java, Kotlin) are not captured; on iOS, add SentinelKit alongside.',
+			'Release builds run Hermes bytecode: upload the build’s source map after each build and frames show your files and lines (main.jsbundle on iOS, index.android.bundle on Android). Development builds and EAS Update bundles are not mapped.',
+			'On EAS Build, run the upload from an eas-build-on-success script with SENTINEL_AUTH_TOKEN as an EAS secret (not tested with EAS yet).',
+			'Events carry os, device (phone, tablet or TV) and runtime contexts, never a serial number, build fingerprint or install id.',
+			`Docs: ${SENTINEL_JS_URL}/tree/main/expo`,
+		],
+		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
+			{
+				title: 'Install the Expo package',
+				description:
+					'Expo SDK 58+. Without Expo, install only the core package and skip to the bare React Native step.',
+				language: 'Terminal',
+				code: `npx expo install ${SENTINEL_EXPO_PACKAGE} ${SENTINEL_JS_PACKAGE} expo-constants expo-file-system`,
+			},
+			{
+				title: 'Add the config plugin',
+				description:
+					'It stores the DSN and the project slug in the app config, and makes the iOS release build write its source map. Run npx expo prebuild (or let EAS Build do it) afterwards.',
+				language: 'app.json',
+				code: `{\n  "expo": {\n    "plugins": [\n      ["${SENTINEL_EXPO_PACKAGE}", { "dsn": "${dsn}", "project": "${project}" }]\n    ]\n  }\n}`,
+			},
+			{
+				title: 'Start it in the entry file',
+				description:
+					'Once, before the first render (app/_layout.tsx with Expo Router). The release defaults to <slug>@<version>+<build number>, the queue to a file in the app’s documents.',
+				language: 'app/_layout.tsx',
+				code: `import { Sentinel } from "${SENTINEL_EXPO_PACKAGE}";\n\nSentinel.start();\n\n// After informing the user:\nSentinel.grantConsent();`,
+			},
+			{
+				title: 'Upload source maps after each release build',
+				description:
+					'With an API token with the "write" scope, read only from the environment. The command finds the iOS and Android maps of the last release build and sends them under the release the app sends; events received before the upload are mapped again.',
+				language: 'Terminal',
+				code: `export SENTINEL_AUTH_TOKEN=<API token with the write scope>\nnpx sentinel-expo upload-sourcemaps\n\n# Dry run: npx sentinel-expo upload-sourcemaps --dry-run`,
+			},
+			{
+				title: 'Bare React Native (without Expo)',
+				description:
+					'Pass your own storage and release. iOS: set SOURCEMAP_FILE in the "Bundle React Native code and images" build phase; Android release builds write android/app/build/generated/sourcemaps/react/release/index.android.bundle.map. Upload each map with fileUrl main.jsbundle or index.android.bundle.',
+				language: 'index.js',
+				code: `import AsyncStorage from "@react-native-async-storage/async-storage";\nimport { Sentinel } from "${SENTINEL_JS_PACKAGE}/react-native";\n\nSentinel.start({ dsn: "${dsn}", release: "my-app@1.0.0+1", storage: AsyncStorage });`,
+			},
+			{
+				title: 'Send a test event',
+				description: 'After grantConsent(), it shows up under Issues in a few seconds.',
+				language: 'App.tsx',
 				code: 'Sentinel.capture({ message: "Hello from Sentinel JS", level: "info" });',
 			},
 		],
@@ -599,7 +667,7 @@ export function platformForProject(platform?: string | null): PlatformId {
 	const p = platform.toLowerCase();
 	if (p.includes('cloudflare') || p.includes('workers')) return 'cloudflare-workers';
 	if (p.includes('astro')) return 'astro';
-	if (p.includes('react-native')) return 'envelope';
+	if (p.includes('react-native') || p.includes('expo')) return 'react-native';
 	if (p.includes('react')) return 'react';
 	if (p.includes('deno')) return 'deno';
 	if (p.includes('bun')) return 'bun';

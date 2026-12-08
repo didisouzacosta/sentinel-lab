@@ -196,6 +196,7 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 |---|---|---|---|
 | Browser | `javascript` | Sentinel JS `@didisouzacosta/sentinel/browser` | ✅ tested (Sentinel JS browser contract envelope accepted by the worker as `text/plain`; its Chromium tests; its browser example against a local Sentinel, source-mapped in the dashboard) |
 | React (18 and 19) | `javascript-react` | Sentinel JS `/browser` + `/react` (root error handlers, `<ErrorBoundary>`, component stack) | ✅ tested (Sentinel JS React tests: React DOM 19 and 18, production and development builds, in Chromium, one event per error; the envelope is the browser one the worker accepts) |
+| React Native / Expo | `react-native` | Sentinel JS `/react-native` + [`@didisouzacosta/sentinel-expo`](https://github.com/didisouzacosta/sentinel-js/tree/main/expo) (Hermes; config plugin, queue kept across a crash, `npx sentinel-expo upload-sourcemaps`) | ✅ tested (contract envelope of a fatal Hermes error accepted by the worker and mapped with a composed map uploaded the way the Expo command does; Sentinel JS tests) — consent required by default; no native crashes |
 | Node.js | `node` | [Sentinel JS](https://github.com/didisouzacosta/sentinel-js) `@didisouzacosta/sentinel/node` (Node 22+) | ✅ tested (Sentinel JS contract envelope accepted by the worker; its Node example sent to a local and the production Sentinel) |
 | Cloudflare Workers (incl. Hono) | `cloudflare-workers` | Sentinel JS `/cloudflare` + `/hono` | ✅ tested (Sentinel JS Worker example with Hono against a local Sentinel; the Tem Horário API's real bundle, under `wrangler dev`, reporting to the production Sentinel) |
 | Astro | `javascript-astro` | Sentinel JS `/astro` (integration for pages, middleware for server routes) | ✅ tested (Sentinel JS Astro example: browser, page, streaming-component and endpoint errors in Chromium on the Node adapter, and on the Cloudflare adapter under workerd) |
@@ -204,7 +205,7 @@ Step-by-step guides with your DSN filled in live in the dashboard (**Connect →
 | iOS | `cocoa` | [SentinelKit](https://github.com/didisouzacosta/sentinel-ios) (SPM, iOS 15+, Swift 6+) | ✅ tested (SentinelKit contract envelope accepted by the worker) — consent required by default; dSYM upload and symbolication ✅ (captured errors, verified on a real event) |
 | No SDK (envelope) | `envelope` | — (one `fetch`) | ✅ tested (`test/ingestion-envelope-dsn.test.ts`) |
 
-The catalog lists only SDKs Sentinel maintains, plus the envelope reporter ([plan](docs/plano-sdks-proprios.md)); React and React Native come next. Python, PHP, Android and other languages have no guide: an app already on a Sentry SDK keeps sending (ingestion accepts any client that speaks the envelope protocol), and projects with those platforms open the "No SDK" guide.
+The catalog lists only SDKs Sentinel maintains, plus the envelope reporter ([plan](docs/plano-sdks-proprios.md)). Python, PHP, Android and other languages have no guide: an app already on a Sentry SDK keeps sending (ingestion accepts any client that speaks the envelope protocol), and projects with those platforms open the "No SDK" guide.
 
 Notes that trip people up:
 
