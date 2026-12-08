@@ -77,7 +77,7 @@ export function sourceMapChunks(content: string, size = SOURCE_MAP_CHUNK): strin
 	for (let start = 0; start < content.length; ) {
 		let end = Math.min(start + size, content.length);
 		const last = content.charCodeAt(end - 1);
-		if (end < content.length && last >= 0xd800 && last <= 0xdbff) end--;
+		if (end < content.length && end - 1 > start && last >= 0xd800 && last <= 0xdbff) end--;
 		chunks.push(content.slice(start, end));
 		start = end;
 	}

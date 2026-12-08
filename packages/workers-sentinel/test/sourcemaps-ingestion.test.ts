@@ -211,6 +211,8 @@ describe('source maps applied at ingestion (WM5)', () => {
 		// No chunk starts or ends in the middle of a surrogate pair.
 		expect(chunks).toEqual(['ab', '😀c', 'd😀']);
 		expect(sourceMapChunks('', 3)).toEqual([]);
+		// A size that cannot hold a pair still ends (the pair is split, never looped on).
+		expect(sourceMapChunks('😀', 1).join('')).toBe('😀');
 	});
 
 	it('keeps accepting events when the stored map is broken', async () => {
