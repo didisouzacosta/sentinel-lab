@@ -1,5 +1,6 @@
 import { SELF } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { sourceMapChunks } from '../src/durable-objects/project-state';
 import mapV1 from './fixtures/sourcemaps/app.v1.min.js.map?raw';
 import mapV2 from './fixtures/sourcemaps/app.v2.min.js.map?raw';
 import { adminFetch, authFetch, createTestProject, createTestUser, waitFor } from './utils';
@@ -173,6 +174,45 @@ describe('source maps applied at ingestion (WM5)', () => {
 		// A new event of the same release, mapped at ingestion, lands in the same issue.
 		const later = await stored(await send(V1, 1, 'shop@2.0.0', 'Coupon service down'));
 		expect(later.issueId).toBe(early.issueId);
+	});
+
+	it('stores maps over SQLite’s 2 MB value limit in pieces, and replaces them whole', async () => {
+		// A React Native map is ~4 MB even for a small app; pad a real map to 4.5 MB with
+		// multi-byte text (UTF-8 bytes > UTF-16 units) and an astral character at every piece edge.
+		const big = JSON.parse(mapV1) as { sourcesContent: string[]; sources: string[] };
+		big.sources.push('vendor.js');
+		big.sourcesContent.push('é😀'.repeat(1_500_000));
+		const content = JSON.stringify(big);
+		expect(new TextEncoder().encode(content).length).toBeGreaterThan(4 * 1024 * 1024);
+		expect(content.length).toBeLessThan(5_242_880);
+		await upload('shop@6.0.0', V1, content);
+
+		const event = await stored(await send(V1, 1, 'shop@6.0.0'));
+		expect(top(event.event)).toMatchObject({ filename: 'checkout.ts', lineno: 6 });
+		const fetched = await authFetch(
+			token,
+			`http://localhost/api/projects/${project.slug}/sourcemaps?release=shop@6.0.0`,
+		);
+		const { sourceMaps } = (await fetched.json()) as {
+			sourceMaps: Array<{ id: string; size: number }>;
+		};
+		expect(sourceMaps[0]?.size).toBe(new TextEncoder().encode(content).length);
+
+		// Re-uploading the small map replaces every piece of the big one.
+		await upload('shop@6.0.0', V1, mapV1);
+		const again = await stored(await send(V1, 1, 'shop@6.0.0', 'After replace'));
+		expect(top(again.event)).toMatchObject({ filename: 'checkout.ts', lineno: 6 });
+	});
+
+	it('splits map text without breaking surrogate pairs', () => {
+		const text = `ab😀cd😀`;
+		const chunks = sourceMapChunks(text, 3);
+		expect(chunks.join('')).toBe(text);
+		// No chunk starts or ends in the middle of a surrogate pair.
+		expect(chunks).toEqual(['ab', '😀c', 'd😀']);
+		expect(sourceMapChunks('', 3)).toEqual([]);
+		// A size that cannot hold a pair still ends (the pair is split, never looped on).
+		expect(sourceMapChunks('😀', 1).join('')).toBe('😀');
 	});
 
 	it('keeps accepting events when the stored map is broken', async () => {

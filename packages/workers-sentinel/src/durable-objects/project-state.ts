@@ -68,6 +68,21 @@ const SOURCEMAP_REPROCESS_EVENTS = 100;
 const SOURCEMAP_REPROCESS_MAX_CHARS = 20_000_000;
 /** Source maps kept per project; past it the oldest releases' maps make room (owners/admins). */
 const SOURCE_MAP_QUOTA = 200;
+/** UTF-16 units per stored piece of a map: at most 1.5 MB of UTF-8, under SQLite's 2 MB per value. */
+const SOURCE_MAP_CHUNK = 500_000;
+
+/** Splits a map's text into pieces, never between the two halves of a surrogate pair. */
+export function sourceMapChunks(content: string, size = SOURCE_MAP_CHUNK): string[] {
+	const chunks: string[] = [];
+	for (let start = 0; start < content.length; ) {
+		let end = Math.min(start + size, content.length);
+		const last = content.charCodeAt(end - 1);
+		if (end < content.length && end - 1 > start && last >= 0xd800 && last <= 0xdbff) end--;
+		chunks.push(content.slice(start, end));
+		start = end;
+	}
+	return chunks;
+}
 
 /** Cached Symbolicator answers kept per project (lib/symbolication-cache.ts). */
 const SYMBOLICATION_CACHE_MAX_ENTRIES = 2000;
@@ -418,6 +433,15 @@ CREATE TABLE IF NOT EXISTS source_maps (
   UNIQUE(release, file_url)
 );
 CREATE INDEX IF NOT EXISTS idx_source_maps_release ON source_maps(release);
+-- A map's text in pieces: Durable Object SQLite refuses any value over 2 MB
+-- (SQLITE_TOOBIG), and maps go up to 5 MB. Rows written before this table
+-- existed keep their text in source_maps.content.
+CREATE TABLE IF NOT EXISTS source_map_chunks (
+  map_id TEXT NOT NULL,
+  idx INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  PRIMARY KEY (map_id, idx)
+);
 CREATE TABLE IF NOT EXISTS inbound_filters (
   id TEXT PRIMARY KEY,
   filter_type TEXT NOT NULL,
@@ -533,12 +557,12 @@ export class ProjectState extends DurableObject<Env> {
 		load: (release, fileUrl) => {
 			const row = this.sql
 				.exec(
-					'SELECT content FROM source_maps WHERE release = ? AND file_url = ?',
+					'SELECT id, content FROM source_maps WHERE release = ? AND file_url = ?',
 					release,
 					fileUrl,
 				)
 				.toArray()[0];
-			return row ? String(row.content) : null;
+			return row ? this.sourceMapContent(row) : null;
 		},
 	});
 
@@ -3886,6 +3910,10 @@ export class ProjectState extends DurableObject<Env> {
 					);
 				}
 				for (const old of evict) {
+					this.sql.exec(
+						'DELETE FROM source_map_chunks WHERE map_id IN (SELECT id FROM source_maps WHERE release = ?)',
+						old,
+					);
 					this.sql.exec('DELETE FROM source_maps WHERE release = ?', old);
 					this.sourceMaps.invalidate(old);
 				}
@@ -3893,21 +3921,34 @@ export class ProjectState extends DurableObject<Env> {
 			}
 		}
 
-		this.sql.exec(
-			`INSERT INTO source_maps (id, release, file_url, content, created_at, size)
-			 VALUES (?, ?, ?, ?, ?, ?)
-			 ON CONFLICT (release, file_url) DO UPDATE SET
-			   id = excluded.id,
-			   content = excluded.content,
-			   created_at = excluded.created_at,
-			   size = excluded.size`,
-			id,
-			release,
-			fileUrl,
-			content,
-			now,
-			size,
-		);
+		this.ctx.storage.transactionSync(() => {
+			// Replacing a map: its old pieces go (the row gets a new id).
+			for (const row of existing) {
+				this.sql.exec('DELETE FROM source_map_chunks WHERE map_id = ?', String(row.id));
+			}
+			this.sql.exec(
+				`INSERT INTO source_maps (id, release, file_url, content, created_at, size)
+				 VALUES (?, ?, ?, '', ?, ?)
+				 ON CONFLICT (release, file_url) DO UPDATE SET
+				   id = excluded.id,
+				   content = '',
+				   created_at = excluded.created_at,
+				   size = excluded.size`,
+				id,
+				release,
+				fileUrl,
+				now,
+				size,
+			);
+			sourceMapChunks(content).forEach((chunk, idx) => {
+				this.sql.exec(
+					'INSERT INTO source_map_chunks (map_id, idx, content) VALUES (?, ?, ?)',
+					id,
+					idx,
+					chunk,
+				);
+			});
+		});
 
 		this.sourceMaps.invalidate(release, fileUrl);
 		const reprocessed = this.reprocessForSourceMaps(release, fileUrl);
@@ -4082,8 +4123,18 @@ export class ProjectState extends DurableObject<Env> {
 				createdAt: row.created_at as string,
 				size: row.size as number,
 			},
-			content: row.content as string,
+			content: this.sourceMapContent(row),
 		});
+	}
+
+	/** A stored map's text: its pieces in order, or the single column of rows from before the pieces. */
+	private sourceMapContent(row: Record<string, SqlStorageValue>): string {
+		const chunks = this.sql
+			.exec('SELECT content FROM source_map_chunks WHERE map_id = ? ORDER BY idx', String(row.id))
+			.toArray();
+		return chunks.length > 0
+			? chunks.map((chunk) => String(chunk.content)).join('')
+			: String(row.content);
 	}
 
 	private async handleDeleteSourceMap(request: Request): Promise<Response> {
@@ -4094,6 +4145,7 @@ export class ProjectState extends DurableObject<Env> {
 		}
 
 		const row = this.sql.exec('SELECT release FROM source_maps WHERE id = ?', id).toArray()[0];
+		this.sql.exec('DELETE FROM source_map_chunks WHERE map_id = ?', id);
 		this.sql.exec('DELETE FROM source_maps WHERE id = ?', id);
 		if (row) this.sourceMaps.invalidate(String(row.release));
 		return this.jsonResponse({ success: true });
