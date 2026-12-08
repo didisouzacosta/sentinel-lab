@@ -293,17 +293,18 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 		projectPlatform: 'react-native',
 		support: 'verified',
 		verifiedBy:
-			'the worker’s contract test with the Sentinel JS React Native envelope (a fatal Hermes error from an iOS release build), mapped with a composed map uploaded the way npx sentinel-expo upload-sourcemaps does; Sentinel JS tests of the /react-native entry and the Expo package (config plugin on the Expo 58 template project)',
+			'the Expo example (Expo 58, iOS Simulator release build) against a local Sentinel: consent, a handled error, a promise rejection and a fatal crash, sent before the app ended and, offline, on the next launch, all mapped to App.tsx after npx sentinel-expo upload-sourcemaps; the worker’s contract test with the Sentinel JS React Native envelope (a fatal Hermes error from an iOS release build), mapped with a composed map uploaded the way npx sentinel-expo upload-sourcemaps does; Sentinel JS tests of the /react-native entry and the Expo package (config plugin on the Expo 58 template project)',
 		browser: false,
 		notes: [
 			'The DSN is public by design: it can only send events, never read them. Never put an API token in an app.',
-			'Nothing is sent until Sentinel.grantConsent() (consent defaults to required on mobile). Pass consent: "notRequired" if your app relies on another legal basis.',
-			'A fatal error is saved before React Native ends the app and sent within 2 s, or on the next launch. The queue (30 events, 1 MiB) lives in a file with the Expo package, or in the storage you pass (AsyncStorage, MMKV).',
+			'Nothing is sent until Sentinel.grantConsent() (consent defaults to required on mobile). Consent is not remembered between launches: call grantConsent() after start() on each launch once the user has agreed; events wait on disk until then. Pass consent: "notRequired" if your app relies on another legal basis.',
+			'A fatal error is saved before React Native ends the app and sent within 2 s, or on the next launch. The queue (30 events, 1 MiB) lives in a file in the app’s cache folder with the Expo package (out of iCloud and Android backups; storage: false keeps it in memory), or in the storage you pass (AsyncStorage, MMKV).',
 			'Unhandled promise rejections are captured in release builds too (Hermes only; JSC apps get none).',
 			'Native crashes (Objective-C, Swift, Java, Kotlin) are not captured; on iOS, add SentinelKit alongside.',
 			'Release builds run Hermes bytecode: upload the build’s source map after each build and frames show your files and lines (main.jsbundle on iOS, index.android.bundle on Android). Development builds and EAS Update bundles are not mapped.',
 			'On EAS Build, run the upload from an eas-build-on-success script with SENTINEL_AUTH_TOKEN as an EAS secret (not tested with EAS yet).',
-			'Events carry os, device (phone, tablet or TV) and runtime contexts, never a serial number, build fingerprint or install id.',
+			'Events carry os, device (iOS interface idiom; Android model, manufacturer and a TV, car or watch UI mode) and runtime contexts, never a serial number, build fingerprint or install id.',
+			'Sentinel takes source maps up to 5 MB. npx sentinel-expo upload-sourcemaps drops the node_modules source text and the Hermes-only fields first (about 4 MB down to 1 MB); a bare React Native map uploaded as built may need the same.',
 			`Docs: ${SENTINEL_JS_URL}/tree/main/expo`,
 		],
 		steps: ({ dsn = DSN_PLACEHOLDER, project = PROJECT_PLACEHOLDER }) => [
@@ -324,7 +325,7 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			{
 				title: 'Start it in the entry file',
 				description:
-					'Once, before the first render (app/_layout.tsx with Expo Router). The release defaults to <slug>@<version>+<build number>, the queue to a file in the app’s documents.',
+					'Once, before the first render (app/_layout.tsx with Expo Router). The release defaults to <slug>@<version>+<build number>, the queue to a file in the app’s cache folder.',
 				language: 'app/_layout.tsx',
 				code: `import { Sentinel } from "${SENTINEL_EXPO_PACKAGE}";\n\nSentinel.start();\n\n// After informing the user:\nSentinel.grantConsent();`,
 			},
@@ -337,10 +338,23 @@ export const PLATFORMS: readonly PlatformGuide[] = [
 			},
 			{
 				title: 'Bare React Native (without Expo)',
-				description:
-					'Pass your own storage and release. iOS: set SOURCEMAP_FILE in the "Bundle React Native code and images" build phase; Android release builds write android/app/build/generated/sourcemaps/react/release/index.android.bundle.map. Upload each map with fileUrl main.jsbundle or index.android.bundle.',
+				description: 'Pass your own storage and release.',
 				language: 'index.js',
 				code: `import AsyncStorage from "@react-native-async-storage/async-storage";\nimport { Sentinel } from "${SENTINEL_JS_PACKAGE}/react-native";\n\nSentinel.start({ dsn: "${dsn}", release: "my-app@1.0.0+1", storage: AsyncStorage });`,
+			},
+			{
+				title: 'Bare React Native: upload source maps',
+				description:
+					'iOS: at the top of the "Bundle React Native code and images" build phase, add mkdir -p "$PROJECT_DIR/build/sentinel" and export SOURCEMAP_FILE="$PROJECT_DIR/build/sentinel/main.jsbundle.map" (React Native composes it with the Hermes map). Android release builds write the map by themselves. Use the release the app sends and an API token with the "write" scope.',
+				language: 'CI',
+				code: [
+					`SENTINEL_URL=${ingestOrigin(dsn)}`,
+					'RELEASE=my-app@1.0.0+1  # the release the app sends',
+					`curl -fsS "$SENTINEL_URL/api/0/projects/sentinel/${project}/sourcemaps/?release=$RELEASE&fileUrl=main.jsbundle" \\`,
+					'  -H "Authorization: Bearer $SENTINEL_AUTH_TOKEN" --data-binary @ios/build/sentinel/main.jsbundle.map',
+					`curl -fsS "$SENTINEL_URL/api/0/projects/sentinel/${project}/sourcemaps/?release=$RELEASE&fileUrl=index.android.bundle" \\`,
+					'  -H "Authorization: Bearer $SENTINEL_AUTH_TOKEN" --data-binary @android/app/build/generated/sourcemaps/react/release/index.android.bundle.map',
+				].join('\n'),
 			},
 			{
 				title: 'Send a test event',
